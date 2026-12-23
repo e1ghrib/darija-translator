@@ -140,6 +140,17 @@ Metrics: chrF++ (main) and BLEU with sacreBLEU, per test set, input script (arab
 MSA is normalized (alef / ya / ta marbuta) before scoring. Outputs: `outputs/results.csv`, `outputs/results.md`,
 `outputs/results.png`, `outputs/leaderboard.json`, and every prediction in `outputs/predictions/`.
 
+### First measurements (CPU, before any fine-tuning)
+
+chrF++ / BLEU on the same 300 random sentences of the DODa-10K test split:
+
+| System | arabic → en | latin → en | arabic → msa | latin → msa |
+|---|---|---|---|---|
+| A, TF-IDF memory (DODa sentences only) | 22.0 / 8.9 | 20.5 / 7.6 | 20.7 / 5.4 | 18.4 / 4.2 |
+| C, NLLB-200 distilled 600M, zero-shot | 35.0 / 15.8 | 38.6 / 19.9 | 31.6 / 7.9 | 33.8 / 8.7 |
+
+Systems B, D and F are filled in by the full run on a GPU, on the whole test split (993 sentences).
+
 ### Published reference points (to compare your numbers with)
 
 | System | Test | chrF | BLEU | Source |
