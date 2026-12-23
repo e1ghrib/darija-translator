@@ -1,0 +1,157 @@
+# Darija MT: Moroccan Darija → English / MSA (NLP Project 12)
+
+ADLANI Mohamed · EL GHRIB Abdelmoumen · EL ANTIR Yassine · NLP 2025-2026
+
+Translates Moroccan Darija written in Arabic letters (`واش عندك الوقت؟`) or Latin letters / Arabizi
+(`wach 3ndek lw9t?`) into English and Modern Standard Arabic, and explains the words that have no direct
+equivalent (tagine, hchouma, tbarkellah, l7anout...).
+
+## Quick start on Vast.ai (copy and paste)
+
+The same command installs the project the first time and updates it afterwards:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/vast.sh | bash
+```
+
+- **First time:** clones the code into `/workspace/nlp`, installs the packages, downloads the datasets, fine-tunes
+  NLLB-200 1.3B, evaluates every system, then starts the demo and prints a public link (`https://xxxx.gradio.live`).
+- **Next times:** pulls the changes from GitHub and restarts the demo with the model already trained (`outputs/` is
+  never touched). Files edited on the instance are put in `git stash`, local commits in a backup branch.
+- **While training is running:** nothing is changed, unless you ask with `RESTART=1`.
+
+| Command (after the first run) | What it does |
+|---|---|
+| `bash /workspace/nlp/vast.sh` | update, then run |
+| `bash /workspace/nlp/vast.sh update` | update the code only |
+| `bash /workspace/nlp/vast.sh logs` | follow the run |
+| `bash /workspace/nlp/vast.sh link` | show the public demo link |
+| `bash /workspace/nlp/vast.sh stop` | stop training and demo |
+| `RETRAIN=1 bash /workspace/nlp/vast.sh` | train again, for example after a change to the data or the model code |
+
+Variants (put them before `bash`, for example `curl ... | PROFILE=quick bash`):
+
+| Command | What changes | GPU / time (approx.) |
+|---|---|---|
+| `PROFILE=quick` | smoke test, tiny data | any GPU, ~5 min |
+| `PROFILE=fast` | NLLB-200 distilled 600M, 400K examples, 2 epochs | 16 GB, ~1 h |
+| *(default)* `PROFILE=standard` | NLLB-200 1.3B, 800K examples, 2 epochs | 24 GB, ~3-5 h |
+| `PROFILE=best` | NLLB-200 3.3B, 1.2M examples, Adafactor + gradient checkpointing | 48-80 GB, ~8-12 h |
+| `LLM=1` | also evaluates Atlas-Chat-9B (Darija LLM) as system E | +20 GB, +20 min |
+| `SERVE=api` | FastAPI page + Cloudflare link instead of Gradio | |
+| `SKIP_TRAIN=1` | only restart the demo with the model already trained | |
+| `HF_TOKEN=hf_...` | adds the gated Terjman-v2 and Multilingual 22K training data, and evaluates on the gated FLORES+ and TerjamaBench test sets | |
+
+The columns of the gated datasets are not documented, so `data.py` recognises them by name: check the
+`terjman_v2 columns:` line in `run.log`. A dataset that cannot be read is skipped with a warning.
+Times are estimates for an A100/RTX 4090 class GPU. Give the instance at least 80 GB of disk (100 GB for `best`).
+
+## What changed from v1, and why
+
+| Problem in v1 | v2 |
+|---|---|
+| Trained on 8K DODa-10K sentences only | up to 400K–1.2M cleaned pairs depending on the profile, from the open sources listed below, with test-set leakage removed |
+| NLLB 600M | NLLB-200 1.3B by default (3.3B with `PROFILE=best`); same base as Terjman-Ultra, the best open Darija NLLB model |
+| Latin-script input went through a rule-based transliterator first | the model is trained directly on both scripts, so Arabizi errors no longer cascade |
+| Words with no English / Arabic equivalent were dropped or copied as is | cultural glossary + 62K-word DODa lexicon: taught to the model in training, words left untranslated are repaired, and the app shows a "word notes" table with explanations |
+| Gradio only | Gradio share link, or a FastAPI page + free Cloudflare tunnel when gradio.live is unavailable |
+
+## Data
+
+| Source | Size used | Licence | Role |
+|---|---|---|---|
+| [MBZUAI-Paris/DODa-10K](https://huggingface.co/datasets/MBZUAI-Paris/DODa-10K) | 10K, both scripts + EN + MSA | CC BY-NC 4.0 | gold: 80/10/10 split (seed 42); the test split is the main benchmark |
+| [DODa GitHub](https://github.com/darija-open-dataset/dataset) sentences | 49K human sentences, both scripts + EN | CC BY-NC 4.0 | training |
+| DODa lexicon (same repo) | 62K words, up to 6 spellings each | CC BY-NC 4.0 | glossary, transliteration, word-level training pairs |
+| DODa-500K synthetic (same repo) | `doda_grounded` rows only, capped | CC BY-NC 4.0 | training (`--no-synthetic` to leave out) |
+| [M-A-D/DarijaBridge](https://huggingface.co/datasets/M-A-D/DarijaBridge) | 1.2M → quality-1 rows, capped | Apache 2.0 | training |
+| [atlasia/darija_english](https://huggingface.co/datasets/atlasia/darija_english) | comments, stories, web, doda | CC BY-NC 4.0 | training |
+| [atlasia/darija-english-combined](https://huggingface.co/datasets/atlasia/darija-english-combined) | 1.04M rows, public, includes Terjman-v2 580K; capped by profile together with the row below | see card | training |
+| [Terjman-v2 580K](https://huggingface.co/datasets/BounharAbdelaziz/Terjman-v2-English-Darija-Dataset-580K) and [350K](https://huggingface.co/datasets/BounharAbdelaziz/Terjman-v2-English-Morocco-Darija-Dataset-350K) | 579K + 355K rows, de-duplicated and capped by profile | not stated on the cards | training; **gated**: accept the conditions on each page, then set `HF_TOKEN` |
+| [Darija Multilingual 22K](https://huggingface.co/datasets/BounharAbdelaziz/Morocco-Darija-Translation-Dataset-Multilingual-22K) | ~22K | not stated on the card | training; **gated**, same steps |
+| [arabml](https://huggingface.co/datasets/AbderrahmanSkiredj1/arabml_darija_english_parallel_dataset) + [atlasia synthetic](https://huggingface.co/datasets/atlasia/Synthetic-Data-English-Darija) | <10K + 1K | not stated on the cards | training |
+| MADAR-26 (Rabat, Fes) | ~12K with MSA | on request from CAMeL Lab | optional: `MADAR_DIR=/path bash vast.sh` |
+| PADIC | Moroccan dialects ↔ MSA | research licence | not downloadable automatically; can be added like MADAR |
+| [FLORES+](https://huggingface.co/datasets/openlanguagedata/flores_plus) devtest `ary_Arab` | 1,012 | CC BY-SA 4.0, gated | test only (needs `HF_TOKEN`) |
+| [atlasia/TerjamaBench](https://huggingface.co/datasets/atlasia/TerjamaBench) | 850 culture-rich sentences | gated | test only (needs `HF_TOKEN`) |
+| `data/cultural_glossary.csv` | 76 hand-written entries | ours | glossary for words with no direct equivalent |
+
+Cleaning: wrong-script cells removed, length and length-ratio filters, duplicates removed, and any training row whose
+Darija (either script) or English sentence appears in a test set is dropped (DODa-10K was built from DODa, so this matters).
+MSA examples are upsampled to 30% of training, because MSA references are much rarer than English ones.
+
+## Systems compared
+
+| | System | Course chapter |
+|---|---|---|
+| A | TF-IDF character n-gram translation memory | Ch. 4 |
+| B | Seq2Seq: BiGRU encoder + additive attention + GRU decoder, from scratch | Ch. 7 |
+| C | NLLB-200 zero-shot (`ary_Arab` → `eng_Latn` / `arb_Arab`) | Ch. 0, 7 |
+| D | NLLB-200 fine-tuned on the combined corpus (one model, both directions, both scripts) | Ch. 0 |
+| D+ | D + glossary repair of untranslated words: **the model the app uses** | Ch. 3, 5 |
+| F | Combination: translation memory when a near-identical sentence exists (cosine ≥ 0.95), otherwise a chrF++ vote (MBR-style) between 5 candidates of D and C, then glossary repair (`darija_mt/combine.py`) | Ch. 4, 7 |
+| E | Atlas-Chat-9B prompted with examples and glossary hints (optional `LLM=1`) | Ch. 0, 7 |
+
+Metrics: chrF++ (main) and BLEU with sacreBLEU, per test set, input script (arabic / latin) and target (en / msa);
+MSA is normalized (alef / ya / ta marbuta) before scoring. Outputs: `outputs/results.csv`, `outputs/results.md`,
+`outputs/results.png`, `outputs/leaderboard.json`, and every prediction in `outputs/predictions/`.
+
+### Published reference points (to compare your numbers with)
+
+| System | Test | chrF | BLEU | Source |
+|---|---|---|---|---|
+| Atlas-Chat-9B | DODa-10K translation (all directions) | 50.4 | 28.0 | [Atlas-Chat paper, Table 2](https://arxiv.org/abs/2409.17912) |
+| Atlas-Chat-27B | same | 51.7 | 29.6 | same |
+| Best AMIYA 2026 system, Darija → English | FLORES/MADAR (chrF++) | 51.0 | | [VarDial 2026 AMIYA overview](https://aclanthology.org/2026.vardial-1.1.pdf) |
+| Best AMIYA 2026 system, Darija → MSA | same (chrF++) | 44.1 | | same |
+| Terjman-Ultra v2.0 (NLLB 1.3B fine-tuned), English → Darija | TerjamaBench | 44.7 | 25.0 | [model card](https://huggingface.co/atlasia/Terjman-Ultra-v2.0) |
+
+These are on different test sets and directions, so treat them as orders of magnitude, not a leaderboard.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `vast.sh` | the one command: download or update the code, then run |
+| `run_vast.sh` | install, pipeline, demo (started by `vast.sh`) |
+| `pipeline.py` | `prepare`, `train`, `evaluate`, or `all`; `--help` for options |
+| `darija_mt/data.py` | dataset loaders, cleaning, leakage filter, split |
+| `darija_mt/text.py` | normalization, script detection, Arabizi → Arabic transliteration |
+| `darija_mt/glossary.py` | cultural glossary + DODa lexicon: training pairs, word notes, repair |
+| `darija_mt/nllb.py` | NLLB fine-tuning and translation |
+| `darija_mt/baselines.py` | systems A and B |
+| `darija_mt/llm.py` | system E (Atlas-Chat) |
+| `darija_mt/combine.py` | system F (memory + vote + glossary) |
+| `darija_mt/evaluate.py` | chrF++ / BLEU, result tables and plot |
+| `darija_mt/translator.py` | the translator used by both apps |
+| `app_gradio.py`, `app_api.py` + `static/index.html` | the two demos |
+| `scripts/serve.sh` | start a demo with a public link (`gradio` or `api`) |
+| `notebooks/DarijaMT.ipynb` | the pipeline step by step, with tables and error analysis, for the presentation |
+| `tests/test_core.py` | unit tests: `python -m pytest -q` |
+
+## Demo
+
+```bash
+bash scripts/serve.sh gradio   # https://xxxx.gradio.live (falls back to api automatically if the share link fails)
+bash scripts/serve.sh api      # FastAPI on port 8000 + https://xxxx.trycloudflare.com
+```
+
+API: `curl -X POST localhost:8000/api/translate -H 'Content-Type: application/json' -d '{"text":"wach 3ndek lw9t?"}'`
+returns `en`, `msa`, `darija_arabic` and `notes` (words with no direct equivalent, expressions, unknown words).
+
+The demo runs only while the Vast instance runs. To keep the model, upload it to Hugging Face before destroying the instance:
+`hf auth login` then `hf upload your-name/darija-nllb outputs/nllb_finetuned . --private`, and later
+`DARIJA_MT_MODEL=your-name/darija-nllb HF_TOKEN=hf_... python app_api.py` on any machine (CPU works, ~2-5 s per sentence
+for 1.3B; set `DARIJA_MT_BEAMS=1` to speed it up).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DARIJA_MT_MODEL` | `outputs/nllb_finetuned`, else base NLLB 600M | local folder or Hub repo |
+| `DARIJA_MT_ENGINE` | `nllb` | `llm` to serve Atlas-Chat instead (`DARIJA_MT_LLM` picks the model) |
+| `DARIJA_MT_BEAMS` | 5 | beam size |
+| `HF_TOKEN` | none | gated datasets / private model |
+| `HOST`, `PORT` | 0.0.0.0, 7860 (Gradio) / 8000 (API) | |
+
+## Licence
+
+DODa, DODa-10K, atlasia data and NLLB-200 are CC BY-NC 4.0: study and demos, not commercial use.

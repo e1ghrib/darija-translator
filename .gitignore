@@ -1,0 +1,11 @@
+outputs/
+__pycache__/
+*.pyc
+.venv/
+app.log
+tunnel.log
+run.log
+hf_cache/
+.run.pid
+.pytest_cache/
+.ipynb_checkpoints/
