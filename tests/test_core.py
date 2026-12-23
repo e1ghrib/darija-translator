@@ -56,6 +56,8 @@ def test_clean_and_leakage():
     assert len(c) == 1                                # same-as-source and wrong-script rows removed
     test = c.copy()
     assert len(remove_leakage(c, [test])) == 0
+    train = _frame(darija_latn=["wach nta mghribi"], en=["Moroccan?"], source="t")   # only the punctuation differs
+    assert len(remove_leakage(train, [test])) == 0
 
 
 def test_build_examples_mix():

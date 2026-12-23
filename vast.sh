@@ -3,11 +3,14 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/vast.sh | bash
 #
-# Première fois : télécharge le code, installe, entraîne, évalue, puis lance la démo.
+# Première fois : télécharge le code, demande le token Hugging Face, installe, entraîne, évalue, envoie le modèle
+# sur Hugging Face (v1, puis v2 au prochain entraînement...), puis lance la démo.
 # Fois suivantes : récupère les modifications de GitHub et relance la démo, sans refaire l'entraînement.
 #
 #   bash vast.sh            télécharger ou mettre à jour, puis exécuter
 #   bash vast.sh update     télécharger ou mettre à jour seulement
+#   bash vast.sh upload     envoyer sur Hugging Face le modèle déjà entraîné
+#   bash vast.sh deploy v2  lancer la démo avec une version enregistrée, sans entraînement (sans numéro : la dernière)
 #   bash vast.sh logs       suivre l'exécution (Ctrl+C arrête l'affichage, pas le calcul)
 #   bash vast.sh link       afficher le lien public de la démo
 #   bash vast.sh stop       arrêter l'entraînement et la démo
@@ -16,7 +19,8 @@
 #   PROFILE=quick|fast|standard|best   taille du modèle (défaut : standard)
 #   RETRAIN=1    refaire l'entraînement même si un modèle existe
 #   RESTART=1    interrompre une exécution en cours et repartir avec le nouveau code
-#   HF_TOKEN=hf_...   corpus protégés | SERVE=api | LLM=1 : voir README.md
+#   HF_REPO=elghrib/darija   nom du dépôt Hugging Face | HF_UPLOAD=0   ne pas envoyer le modèle
+#   HF_TOKEN=...   évite la question du token | SERVE=api | LLM=1 : voir README.md
 #   BRANCH=main | WORKSPACE=/workspace
 
 set -euo pipefail
@@ -91,6 +95,68 @@ fetch_code() {
   git -C "$DIR" log --oneline -n 10 "$old..$new"
 }
 
+json() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)" 2>/dev/null || true; }
+
+hf_api() {                       # le token passe par l'entrée standard : il n'apparaît pas dans la liste des processus
+  local path="$1"; shift
+  printf 'header = "Authorization: Bearer %s"\n' "$HF_TOKEN" \
+    | curl -sS --max-time 30 -K - "$@" "${HF_ENDPOINT:-https://huggingface.co}$path"
+}
+
+check_token() {                  # $1 = write | read ; définit HF_REPO. Codes : 0 bon, 1 refusé, 2 pas de droit d'écriture
+  local me user role code org="" name
+  me="$(hf_api /api/whoami-v2 2>/dev/null || true)"
+  user="$(printf '%s' "$me" | json 'd["name"]')"
+  [ -n "$user" ] || return 1
+  role="$(printf '%s' "$me" | json 'd["auth"]["accessToken"]["role"]')"
+  name="${HF_REPO:-elghrib/darija}"
+  case "$name" in */*) ;; *) name="$user/$name" ;; esac
+  export HF_REPO="$name"
+  [ "$1" = "read" ] && return 0
+  [ "$role" = "read" ] && return 2
+  # Créer le dépôt maintenant prouve le droit d'écriture avant des heures de calcul (409 : il existe déjà).
+  [ "${name%%/*}" = "$user" ] || org=", \"organization\": \"${name%%/*}\""
+  code="$(hf_api /api/repos/create -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+    -d "{\"name\": \"${name#*/}\", \"private\": true$org}" 2>/dev/null || true)"
+  case "$code" in 200|201|409) return 0 ;; *) return 2 ;; esac
+}
+
+ask_token() {                    # $1 = write | read. Sans token valable : HF_UPLOAD=0
+  local need="$1" status kind=Write tty=0
+  [ "$need" = "read" ] && kind=Read
+  { : < /dev/tty; } 2>/dev/null && tty=1
+  while true; do
+    if [ -z "${HF_TOKEN:-}" ] && [ "$tty" = 1 ]; then
+      say "Token Hugging Face (type $kind) : https://huggingface.co/settings/tokens"
+      echo "Collez-le puis appuyez sur Entrée. Rien ne s'affiche, c'est normal. Entrée seule : continuer sans token."
+      read -rs HF_TOKEN < /dev/tty || true
+      HF_TOKEN="$(printf '%s' "${HF_TOKEN:-}" | tr -cd 'A-Za-z0-9_-')"
+    fi
+    if [ -z "${HF_TOKEN:-}" ]; then
+      unset HF_TOKEN
+      export HF_UPLOAD=0
+      echo "Pas de token : le modèle ne sera pas envoyé sur Hugging Face."
+      return
+    fi
+    export HF_TOKEN
+    status=0; check_token "$need" || status=$?
+    if [ "$status" = 0 ]; then
+      echo "Token accepté. Dépôt du modèle : https://huggingface.co/$HF_REPO"
+      return
+    fi
+    if [ "$status" = 1 ]; then echo "Token refusé, ou Hugging Face ne répond pas."
+    else echo "Ce token ne permet pas d'écrire dans le dépôt : il faut le type Write."; fi
+    [ "$tty" = 1 ] || die "corrigez HF_TOKEN, ou relancez avec HF_UPLOAD=0 pour ne pas envoyer le modèle."
+    HF_TOKEN=""
+  done
+}
+
+needs_token() {                  # inutile si le modèle présent est déjà en ligne et qu'aucun entraînement n'est demandé
+  [ "${HF_UPLOAD:-1}" != "0" ] || return 1
+  [ "${SKIP_TRAIN:-0}" != "1" ] || return 1
+  [ "${RETRAIN:-0}" = "1" ] || [ -n "${PROFILE:-}" ] || [ ! -s "$DIR/outputs/hub_version" ]
+}
+
 follow() {
   if [ -t 1 ]; then
     echo "Suivi en direct (Ctrl+C arrête l'affichage, pas le calcul)"
@@ -109,8 +175,8 @@ main() {
     logs) [ -f "$LOG" ] || die "aucune exécution pour l'instant"; tail -n 50 -f "$LOG"; return ;;
     link) show_link; return ;;
     stop) stop_all; echo "Arrêté."; return ;;
-    run|update) ;;
-    *) die "commande inconnue : $cmd (run, update, logs, link, stop)" ;;
+    run|update|upload|deploy) ;;
+    *) die "commande inconnue : $cmd (run, update, upload, deploy, logs, link, stop)" ;;
   esac
 
   # Le code n'est jamais changé pendant un entraînement : Python charge des fichiers en cours de route.
@@ -129,8 +195,23 @@ main() {
     fetch_code
     [ "$cmd" = "update" ] && return
     # La suite est faite par la version de ce script qui vient d'être récupérée.
-    VAST_FETCHED=1 WORKSPACE="$WORKSPACE" exec bash "$DIR/vast.sh" "$cmd" </dev/null
+    VAST_FETCHED=1 WORKSPACE="$WORKSPACE" exec bash "$DIR/vast.sh" "$@" </dev/null
   fi
+
+  case "$cmd" in
+    upload)
+      ask_token write
+      [ -n "${HF_TOKEN:-}" ] || die "l'envoi a besoin d'un token de type Write."
+      cd "$DIR"
+      "$(command -v python || command -v python3)" scripts/hub.py push      # le même Python que run_vast.sh
+      return ;;
+    deploy)
+      ask_token read
+      [ -n "${HF_TOKEN:-}" ] || die "le dépôt du modèle est privé : un token est nécessaire."
+      export DEPLOY="${2:-latest}" ;;
+    run)
+      if needs_token; then ask_token write; fi ;;
+  esac
 
   stop_all                       # libère le GPU occupé par l'ancienne démo
   say "Lancement (journal : $LOG)"

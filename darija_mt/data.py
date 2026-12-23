@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .text import AR_CHAR, normalize, script_of, tokenize
+from .text import AR_CHAR, normalize, script_of, tag, tokenize
 
 COLS = ["darija_ar", "darija_latn", "en", "msa", "source"]
 DODA_GIT = "https://github.com/darija-open-dataset/dataset.git"
@@ -281,11 +281,15 @@ def clean(df: pd.DataFrame, max_tokens: int = 80) -> pd.DataFrame:
 def remove_leakage(train: pd.DataFrame, evals: list[pd.DataFrame]) -> pd.DataFrame:
     """Drop training rows whose Darija (either script) appears in an evaluation set, or whose English does
     for sentences of 4+ words. DODa-10K was built from DODa, so this matters."""
+    def key(s: str) -> str:                                        # punctuation does not make a sentence new
+        return " ".join(t for t in tokenize(normalize(s)) if tag(t) != "PUNCT")
+
     dar, eng = set(), set()
     for e in evals:
-        dar |= {normalize(s) for s in e.darija_ar if s} | {normalize(s) for s in e.darija_latn if s}
+        dar |= {key(s) for s in e.darija_ar if s} | {key(s) for s in e.darija_latn if s}
         eng |= {s.lower().strip() for s in e.en if s and len(s.split()) >= 4}
-    bad = (train.darija_ar.map(normalize).isin(dar) | train.darija_latn.map(normalize).isin(dar)
+    dar.discard("")                                                # rows without this script are not leaks
+    bad = (train.darija_ar.map(key).isin(dar) | train.darija_latn.map(key).isin(dar)
            | train.en.str.lower().str.strip().isin(eng))
     log(f"leakage filter removed {int(bad.sum())} training rows")
     return train[~bad].reset_index(drop=True)

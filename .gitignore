@@ -1,4 +1,5 @@
 outputs/
+outputs-*/
 __pycache__/
 *.pyc
 .venv/

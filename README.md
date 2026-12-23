@@ -14,8 +14,10 @@ The same command installs the project the first time and updates it afterwards:
 curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/vast.sh | bash
 ```
 
-- **First time:** clones the code into `/workspace/nlp`, installs the packages, downloads the datasets, fine-tunes
-  NLLB-200 1.3B, evaluates every system, then starts the demo and prints a public link (`https://xxxx.gradio.live`).
+- **First time:** clones the code into `/workspace/nlp`, asks for your Hugging Face token (type **Write**, see below),
+  installs the packages, fine-tunes NLLB-200 1.3B, evaluates every system, uploads the model to
+  [elghrib/darija](https://huggingface.co/elghrib/darija) as `v1`, then starts the demo and prints a public link
+  (`https://xxxx.gradio.live`). The next training is uploaded as `v2`, and so on.
 - **Next times:** pulls the changes from GitHub and restarts the demo with the model already trained (`outputs/` is
   never touched). Files edited on the instance are put in `git stash`, local commits in a backup branch.
 - **While training is running:** nothing is changed, unless you ask with `RESTART=1`.
@@ -24,6 +26,8 @@ curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/vast.sh | bash
 |---|---|
 | `bash /workspace/nlp/vast.sh` | update, then run |
 | `bash /workspace/nlp/vast.sh update` | update the code only |
+| `bash /workspace/nlp/vast.sh upload` | upload the model already trained, without training again |
+| `bash /workspace/nlp/vast.sh deploy v2` | download version `v2` and start the demo, without training (no number: the newest) |
 | `bash /workspace/nlp/vast.sh logs` | follow the run |
 | `bash /workspace/nlp/vast.sh link` | show the public demo link |
 | `bash /workspace/nlp/vast.sh stop` | stop training and demo |
@@ -40,48 +44,34 @@ Variants (put them before `bash`, for example `curl ... | PROFILE=quick bash`):
 | `LLM=1` | also evaluates Atlas-Chat-9B (Darija LLM) as system E | +20 GB, +20 min |
 | `SERVE=api` | FastAPI page + Cloudflare link instead of Gradio | |
 | `SKIP_TRAIN=1` | only restart the demo with the model already trained | |
-| `HF_TOKEN=hf_...` | adds the gated Terjman-v2 and Multilingual 22K training data, and evaluates on the gated FLORES+ and TerjamaBench test sets | |
+| `HF_UPLOAD=0` | do not ask for a token, do not upload the model | |
+| `HF_REPO=user/name` | upload to another repository than `elghrib/darija` | |
+| `HF_TOKEN=...` | set beforehand, avoids the question (for scripts without a terminal); also adds the gated Terjman-v2 and Multilingual 22K training data, and evaluates on the gated FLORES+ and TerjamaBench test sets | |
 
 The columns of the gated datasets are not documented, so `data.py` recognises them by name: check the
 `terjman_v2 columns:` line in `run.log`. A dataset that cannot be read is skipped with a warning.
 Times are estimates for an A100/RTX 4090 class GPU. Give the instance at least 80 GB of disk (100 GB for `best`).
 
-## Hugging Face token (optional)
+## Hugging Face token
 
-The project runs without a token: the main corpora are in this repository. A token adds the protected corpora
-(Terjman-v2 and Multilingual 22K for training, FLORES+ and TerjamaBench for evaluation).
+`vast.sh` asks for it when it starts and checks it before the training. It is used to upload the trained model and to
+download the protected corpora. Press Enter without a token to train without either.
 
-**Never put the token in a file of this repository, in a commit or in a chat.** Type it only in the Vast.ai terminal.
+**Never put the token in a file of this repository, in a commit or in a chat.** Paste it only in the Vast.ai terminal.
 
-1. Create a token of type **Read** on <https://huggingface.co/settings/tokens>.
-2. With the same account, open each page and accept its conditions (once):
+1. Create a token of type **Write** on <https://huggingface.co/settings/tokens>.
+2. Optional, for the protected corpora: with the same account, open each page and accept its conditions (once):
    - training: [Terjman-v2 580K](https://huggingface.co/datasets/BounharAbdelaziz/Terjman-v2-English-Darija-Dataset-580K),
      [Terjman-v2 350K](https://huggingface.co/datasets/BounharAbdelaziz/Terjman-v2-English-Morocco-Darija-Dataset-350K),
      [Multilingual 22K](https://huggingface.co/datasets/BounharAbdelaziz/Morocco-Darija-Translation-Dataset-Multilingual-22K),
      [atlasia synthetic](https://huggingface.co/datasets/atlasia/Synthetic-Data-English-Darija) (small);
    - evaluation: [FLORES+](https://huggingface.co/datasets/openlanguagedata/flores_plus),
      [TerjamaBench](https://huggingface.co/datasets/atlasia/TerjamaBench).
-3. In the Vast.ai terminal, run this line **alone**, exactly as written. Press Enter, paste the token, press Enter again.
-   Nothing is displayed, which is normal:
-   ```bash
-   read -rs HF_TOKEN
-   ```
-   `read` waits for the text, `-s` hides it, `-r` keeps it exactly as pasted. The token is not saved in the history.
-4. Pass it to the programs started from this terminal, and check it without displaying it:
-   ```bash
-   export HF_TOKEN
-   [ -n "$HF_TOKEN" ] && echo "Token OK" || echo "Token empty"
-   ```
-5. Start the project in the same terminal:
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/vast.sh | PROFILE=quick bash   # short test
-   curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/vast.sh | bash                 # full training
-   ```
-   The short test uses the token only for the evaluation sets; the protected training corpora are loaded by the full
-   training. If a model is already trained, add `RETRAIN=1` before `bash` to train again with them.
+3. Run the command of the quick start, paste the token when asked, and press Enter. Nothing is displayed while pasting,
+   which is normal.
 
-The token is forgotten when the terminal is closed: repeat steps 3 to 5 in a new one. A run that has already started
-keeps it.
+The token is not written to the disk or to the log: the script asks again when it needs it. It does not ask when the model
+is already uploaded and no training is requested.
 
 ## What changed from v1, and why
 
@@ -132,7 +122,7 @@ MSA examples are upsampled to 30% of training, because MSA references are much r
 | B | Seq2Seq: BiGRU encoder + additive attention + GRU decoder, from scratch | Ch. 7 |
 | C | NLLB-200 zero-shot (`ary_Arab` → `eng_Latn` / `arb_Arab`) | Ch. 0, 7 |
 | D | NLLB-200 fine-tuned on the combined corpus (one model, both directions, both scripts) | Ch. 0 |
-| D+ | D + glossary repair of untranslated words: **the model the app uses** | Ch. 3, 5 |
+| D+ | D + glossary repair of untranslated words: the model the app uses | Ch. 3, 5 |
 | F | Combination: translation memory when a near-identical sentence exists (cosine ≥ 0.95), otherwise a chrF++ vote (MBR-style) between 5 candidates of D and C, then glossary repair (`darija_mt/combine.py`) | Ch. 4, 7 |
 | E | Atlas-Chat-9B prompted with examples and glossary hints (optional `LLM=1`) | Ch. 0, 7 |
 
@@ -140,16 +130,26 @@ Metrics: chrF++ (main) and BLEU with sacreBLEU, per test set, input script (arab
 MSA is normalized (alef / ya / ta marbuta) before scoring. Outputs: `outputs/results.csv`, `outputs/results.md`,
 `outputs/results.png`, `outputs/leaderboard.json`, and every prediction in `outputs/predictions/`.
 
-### First measurements (CPU, before any fine-tuning)
+### Results
 
-chrF++ / BLEU on the same 300 random sentences of the DODa-10K test split:
+`standard` profile (NLLB-200 1.3B), whole DODa-10K test split (993 sentences), chrF++ / BLEU:
 
 | System | arabic → en | latin → en | arabic → msa | latin → msa |
 |---|---|---|---|---|
-| A, TF-IDF memory (DODa sentences only) | 22.0 / 8.9 | 20.5 / 7.6 | 20.7 / 5.4 | 18.4 / 4.2 |
-| C, NLLB-200 distilled 600M, zero-shot | 35.0 / 15.8 | 38.6 / 19.9 | 31.6 / 7.9 | 33.8 / 8.7 |
+| A, TF-IDF memory | 20.6 / 7.7 | 19.6 / 6.8 | 16.3 / 2.9 | 16.0 / 2.9 |
+| B, Seq2Seq GRU | 23.6 / 7.6 | 22.9 / 7.4 | 21.3 / 4.8 | 21.5 / 4.6 |
+| C, NLLB zero-shot | 41.5 / 22.6 | 44.4 / 24.4 | 36.5 / 11.3 | 38.3 / 12.0 |
+| **D, NLLB fine-tuned** | **58.4 / 41.1** | **58.2 / 41.0** | **54.9 / 31.9** | **54.1 / 31.2** |
+| D+, D + glossary repair | same as D | same as D | same as D | same as D |
+| F, combination | 58.2 / 37.9 | 57.8 / 38.1 | 54.1 / 29.4 | 54.1 / 29.0 |
 
-Systems B, D and F are filled in by the full run on a GPU, on the whole test split (993 sentences).
+- Fine-tuning adds 14 to 18 chrF++ points to NLLB, and Latin script is translated almost as well as Arabic script.
+- D+ equals D: the repair only acts on words left in the wrong alphabet, which the fine-tuned model does not seem to
+  produce on this test. It stays in the app as a safety net.
+- F does not beat D and is 3 to 4 times slower, so the app uses D+.
+- Limit: in the corpora stored here, 101 of the 993 test sentences, mostly short ones ("See you later"), have the same
+  Darija or English sentence in the training data once punctuation is ignored. The filter now ignores punctuation for
+  the Darija side (28 sentences), from the next training on.
 
 ### Published reference points (to compare your numbers with)
 
@@ -180,10 +180,11 @@ These are on different test sets and directions, so treat them as orders of magn
 | `darija_mt/evaluate.py` | chrF++ / BLEU, result tables and plot |
 | `darija_mt/translator.py` | the translator used by both apps |
 | `app_gradio.py`, `app_api.py` + `static/index.html` | the two demos |
+| `scripts/hub.py` | uploads / downloads the versions of the model (called by `vast.sh`) |
 | `scripts/export_corpora.py` | rebuilds `data/corpora/` from the original sources |
 | `scripts/serve.sh` | start a demo with a public link (`gradio` or `api`) |
 | `notebooks/DarijaMT.ipynb` | the pipeline step by step, with tables and error analysis, for the presentation |
-| `tests/test_core.py` | unit tests: `python -m pytest -q` |
+| `tests/` | unit tests: `python -m pytest -q` |
 
 ## Demo
 
@@ -195,7 +196,7 @@ bash scripts/serve.sh api      # FastAPI on port 8000 + https://xxxx.trycloudfla
 API: `curl -X POST localhost:8000/api/translate -H 'Content-Type: application/json' -d '{"text":"wach 3ndek lw9t?"}'`
 returns `en`, `msa`, `darija_arabic` and `notes` (words with no direct equivalent, expressions, unknown words).
 
-The demo runs only while the Vast instance runs. To keep the model and start it again elsewhere, see the next section.
+The demo runs only while the Vast instance runs. To start it again elsewhere, see "Model versions on Hugging Face" below.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -205,59 +206,32 @@ The demo runs only while the Vast instance runs. To keep the model and start it 
 | `HF_TOKEN` | none | gated datasets / private model |
 | `HOST`, `PORT` | 0.0.0.0, 7860 (Gradio) / 8000 (API) | |
 
-## Save the model to Hugging Face and redeploy it
+## Model versions on Hugging Face
 
-Do this after training and **before destroying the Vast.ai instance**: destroying it deletes the model. (A *stopped*
-instance keeps its files, but Vast.ai still charges for the disk.) If your folder is `~/nlp`, use it instead of
-`/workspace/nlp`.
+Each finished training is uploaded to [elghrib/darija](https://huggingface.co/elghrib/darija) (created as a private
+repository if it does not exist) with its own tag: `v1`, `v2`, `v3`... A version contains the model, the glossary, the
+predictions and the scores. The training data is never uploaded, because it can contain protected corpora. The `quick` test
+model is not uploaded.
 
-### 1. Check that training and evaluation are finished
-
-```bash
-cd /workspace/nlp
-cat outputs/trained_profile outputs/results.md
-```
-
-It prints the profile (`standard`, `fast` or `best`), then the scores. `quick` is only the test model. "No such file"
-means that the run is not finished: follow it with `bash vast.sh logs`.
-
-### 2. Push the model to Hugging Face
-
-Create a token of type **Write** on <https://huggingface.co/settings/tokens>. Replace `YOUR_NAME` with your Hugging Face
-user name; the first command asks for the token.
+**A model is already trained but not uploaded** (also after a failed upload). This uploads it without training again and
+without stopping the demo:
 
 ```bash
-hf auth login
-hf upload YOUR_NAME/darija-nllb outputs . --private --exclude "data/*" --exclude "cache/*" --exclude "checkpoints/*"
+curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/vast.sh | bash -s upload
 ```
 
-This creates a private repository with the model, the glossary, the transliteration table, the predictions and the scores.
-The training data is left out: it can contain protected corpora, and the script rebuilds it when needed. Before
-destroying the instance, open `https://huggingface.co/YOUR_NAME/darija-nllb/tree/main` and check that it shows
-`trained_profile`, `results.md` and `nllb_finetuned/model.safetensors`.
-
-### 3. Redeploy on a new GPU server
-
-A **Read** token is enough here.
+**Deploy a version on a new GPU server** (a **Read** token is enough). Without a number, the newest version is used:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/vast.sh | bash -s update   # code only
-cd /workspace/nlp
-pip install -q -r requirements.txt
-hf auth login
-hf download YOUR_NAME/darija-nllb --local-dir outputs
-bash vast.sh
+curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/vast.sh | bash -s deploy v1
 ```
 
-`vast.sh` finds the trained model, prints `already trained: kept`, skips training and starts the demo. Show the public link
-with `bash vast.sh link`. Do not set `PROFILE` or `RETRAIN=1` here, they can start a new training.
+It downloads the model, skips the training and starts the demo; `bash /workspace/nlp/vast.sh link` shows the public link.
+A local model that was never uploaded is kept in `outputs-<date>/`.
 
-Without a GPU, replace the last line by `python app_api.py` and open port 8000 (`DARIJA_MT_BEAMS=1` makes it faster).
-
-### 4. Push a newer model
-
-After another training, run step 2 again: the new files replace the old ones, and the older version stays in the history
-of the Hugging Face repository.
+**Before destroying a Vast.ai instance**, check that the version is listed on the
+[Hugging Face page](https://huggingface.co/elghrib/darija/tree/main) (branch menu, then *Tags*): destroying the instance
+deletes the local model. A *stopped* instance keeps its files, but Vast.ai still charges for the disk.
 
 ## Licence
 
