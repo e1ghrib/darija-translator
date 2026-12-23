@@ -46,6 +46,43 @@ The columns of the gated datasets are not documented, so `data.py` recognises th
 `terjman_v2 columns:` line in `run.log`. A dataset that cannot be read is skipped with a warning.
 Times are estimates for an A100/RTX 4090 class GPU. Give the instance at least 80 GB of disk (100 GB for `best`).
 
+## Hugging Face token (optional)
+
+The project runs without a token: the main corpora are in this repository. A token adds the protected corpora
+(Terjman-v2 and Multilingual 22K for training, FLORES+ and TerjamaBench for evaluation).
+
+**Never put the token in a file of this repository, in a commit or in a chat.** Type it only in the Vast.ai terminal.
+
+1. Create a token of type **Read** on <https://huggingface.co/settings/tokens>.
+2. With the same account, open each page and accept its conditions (once):
+   - training: [Terjman-v2 580K](https://huggingface.co/datasets/BounharAbdelaziz/Terjman-v2-English-Darija-Dataset-580K),
+     [Terjman-v2 350K](https://huggingface.co/datasets/BounharAbdelaziz/Terjman-v2-English-Morocco-Darija-Dataset-350K),
+     [Multilingual 22K](https://huggingface.co/datasets/BounharAbdelaziz/Morocco-Darija-Translation-Dataset-Multilingual-22K),
+     [atlasia synthetic](https://huggingface.co/datasets/atlasia/Synthetic-Data-English-Darija) (small);
+   - evaluation: [FLORES+](https://huggingface.co/datasets/openlanguagedata/flores_plus),
+     [TerjamaBench](https://huggingface.co/datasets/atlasia/TerjamaBench).
+3. In the Vast.ai terminal, run this line **alone**, exactly as written. Press Enter, paste the token, press Enter again.
+   Nothing is displayed, which is normal:
+   ```bash
+   read -rs HF_TOKEN
+   ```
+   `read` waits for the text, `-s` hides it, `-r` keeps it exactly as pasted. The token is not saved in the history.
+4. Pass it to the programs started from this terminal, and check it without displaying it:
+   ```bash
+   export HF_TOKEN
+   [ -n "$HF_TOKEN" ] && echo "Token OK" || echo "Token empty"
+   ```
+5. Start the project in the same terminal:
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/vast.sh | PROFILE=quick bash   # short test
+   curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/vast.sh | bash                 # full training
+   ```
+   The short test uses the token only for the evaluation sets; the protected training corpora are loaded by the full
+   training. If a model is already trained, add `RETRAIN=1` before `bash` to train again with them.
+
+The token is forgotten when the terminal is closed: repeat steps 3 to 5 in a new one. A run that has already started
+keeps it.
+
 ## What changed from v1, and why
 
 | Problem in v1 | v2 |
@@ -58,13 +95,20 @@ Times are estimates for an A100/RTX 4090 class GPU. Give the instance at least 8
 
 ## Data
 
+The first six rows of the table are stored in [`data/corpora/`](data/corpora/README.md) (40 MB), so training works
+without downloading any dataset from Hugging Face (`DMT_DATA=hub` downloads the originals instead). The others are
+downloaded when reachable, otherwise skipped. The **NLLB model** still comes from Hugging Face on the first run (2.5 GB
+for 600M, 5.5 GB for 1.3B: too large for GitHub) and is then kept in `/workspace/hf_cache`.
+
+M-A-D/DarijaBridge was removed: its rows are FLORES sentences, most without a translation, and FLORES+ is a test set.
+
 | Source | Size used | Licence | Role |
 |---|---|---|---|
 | [MBZUAI-Paris/DODa-10K](https://huggingface.co/datasets/MBZUAI-Paris/DODa-10K) | 10K, both scripts + EN + MSA | CC BY-NC 4.0 | gold: 80/10/10 split (seed 42); the test split is the main benchmark |
 | [DODa GitHub](https://github.com/darija-open-dataset/dataset) sentences | 49K human sentences, both scripts + EN | CC BY-NC 4.0 | training |
 | DODa lexicon (same repo) | 62K words, up to 6 spellings each | CC BY-NC 4.0 | glossary, transliteration, word-level training pairs |
 | DODa-500K synthetic (same repo) | `doda_grounded` rows only, capped | CC BY-NC 4.0 | training (`--no-synthetic` to leave out) |
-| [M-A-D/DarijaBridge](https://huggingface.co/datasets/M-A-D/DarijaBridge) | 1.2M → quality-1 rows, capped | Apache 2.0 | training |
+| [ilias-brh arabizi pairs](https://huggingface.co/datasets/ilias-brh/english-darija-arabizi-sentence-pairs) | 256K Latin-script rows after cleaning, capped | CC BY-NC-SA 4.0 | training |
 | [atlasia/darija_english](https://huggingface.co/datasets/atlasia/darija_english) | comments, stories, web, doda | CC BY-NC 4.0 | training |
 | [atlasia/darija-english-combined](https://huggingface.co/datasets/atlasia/darija-english-combined) | 1.04M rows, public, includes Terjman-v2 580K; capped by profile together with the row below | see card | training |
 | [Terjman-v2 580K](https://huggingface.co/datasets/BounharAbdelaziz/Terjman-v2-English-Darija-Dataset-580K) and [350K](https://huggingface.co/datasets/BounharAbdelaziz/Terjman-v2-English-Morocco-Darija-Dataset-350K) | 579K + 355K rows, de-duplicated and capped by profile | not stated on the cards | training; **gated**: accept the conditions on each page, then set `HF_TOKEN` |
@@ -125,6 +169,7 @@ These are on different test sets and directions, so treat them as orders of magn
 | `darija_mt/evaluate.py` | chrF++ / BLEU, result tables and plot |
 | `darija_mt/translator.py` | the translator used by both apps |
 | `app_gradio.py`, `app_api.py` + `static/index.html` | the two demos |
+| `scripts/export_corpora.py` | rebuilds `data/corpora/` from the original sources |
 | `scripts/serve.sh` | start a demo with a public link (`gradio` or `api`) |
 | `notebooks/DarijaMT.ipynb` | the pipeline step by step, with tables and error analysis, for the presentation |
 | `tests/test_core.py` | unit tests: `python -m pytest -q` |

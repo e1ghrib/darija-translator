@@ -86,6 +86,13 @@ def test_multilingual_columns_and_msa_only_rows():
     assert out.msa.tolist() == ["شكرا جزيلا", ""] and out.darija_latn.tolist() == ["", "chokran"]
 
 
+def test_presentation_forms_are_kept():
+    from darija_mt.data import _split_by_script
+    ar, la = _split_by_script(pd.Series(["ﺗﺒﺎﺭﻙ ﷲ ﻋﻠﻴﻚ"]))
+    out = clean(_frame(darija_ar=ar, darija_latn=la, en=["God bless you"], source="t"))
+    assert out.darija_ar.tolist() == ["تبارك الله عليك"]
+
+
 def test_consensus_rejects_the_outlier():
     c = ["bananas are blue", "I want to go to the market", "I want to go to market"]
     assert consensus(c) in (1, 2)

@@ -23,14 +23,14 @@ sys.path.insert(0, str(ROOT))
 
 PROFILES = {
     "quick":    dict(base="facebook/nllb-200-distilled-600M", max_examples=4000, epochs=1, batch_size=8, grad_accum=1,
-                     lr=1e-4, max_len=96, synthetic=False, synthetic_cap=0, bridge_cap=0, s2s_epochs=1, s2s_max_pairs=3000, eval_n=60),
+                     lr=1e-4, max_len=96, synthetic=False, synthetic_cap=0, arabizi_cap=0, s2s_epochs=1, s2s_max_pairs=3000, eval_n=60),
     "fast":     dict(base="facebook/nllb-200-distilled-600M", max_examples=400_000, epochs=2, batch_size=32,
-                     grad_accum=1, lr=1e-4, max_len=128, synthetic_cap=60_000, bridge_cap=200_000, terjman_cap=150_000, s2s_epochs=10),
+                     grad_accum=1, lr=1e-4, max_len=128, synthetic_cap=60_000, arabizi_cap=200_000, terjman_cap=150_000, s2s_epochs=10),
     "standard": dict(base="facebook/nllb-200-1.3B", max_examples=800_000, epochs=2, batch_size=32, grad_accum=1,
-                     lr=1e-4, max_len=128, synthetic_cap=100_000, bridge_cap=250_000, terjman_cap=350_000, s2s_epochs=15,
+                     lr=1e-4, max_len=128, synthetic_cap=100_000, arabizi_cap=250_000, terjman_cap=350_000, s2s_epochs=15,
                      optim="adafactor"),
     "best":     dict(base="facebook/nllb-200-3.3B", max_examples=1_200_000, epochs=2, batch_size=16, grad_accum=2,
-                     lr=5e-5, max_len=128, synthetic_cap=150_000, bridge_cap=400_000, terjman_cap=None, s2s_epochs=15,
+                     lr=5e-5, max_len=128, synthetic_cap=150_000, arabizi_cap=400_000, terjman_cap=None, s2s_epochs=15,
                      optim="adafactor", grad_ckpt=True),
 }
 DEFAULTS = dict(msa_min_share=0.3, gold_upsample=2, synthetic=True, eval_n=None)

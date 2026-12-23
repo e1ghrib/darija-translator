@@ -17,6 +17,7 @@ import io
 import json
 import os
 import subprocess
+import unicodedata
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -30,6 +31,26 @@ COLS = ["darija_ar", "darija_latn", "en", "msa", "source"]
 DODA_GIT = "https://github.com/darija-open-dataset/dataset.git"
 DODA_500K_URL = ("https://media.githubusercontent.com/media/darija-open-dataset/dataset/main/"
                  "doda-500k/darija_parallel.jsonl")
+
+
+# Corpora whose licence allows redistribution are stored in the repository (data/corpora/, see its README), so that
+# training does not depend on the Hugging Face servers for them. DMT_DATA=hub downloads the originals instead.
+LOCAL = Path(__file__).resolve().parent.parent / "data" / "corpora"
+
+
+def use_local() -> bool:
+    return os.environ.get("DMT_DATA", "local") != "hub"
+
+
+def stored(name: str, loader, cap: int | None = None) -> pd.DataFrame:
+    """The corpus stored in the repository (one or several parquet parts), otherwise the one `loader` downloads."""
+    parts = sorted(LOCAL.glob(f"{name}*.parquet")) if use_local() else []
+    if parts:
+        df = pd.concat([pd.read_parquet(f) for f in parts], ignore_index=True)
+        log(f"{name}: read from {LOCAL.name}/ ({len(parts)} file(s))")
+    else:
+        df = loader()
+    return df.sample(cap, random_state=0) if cap and len(df) > cap else df
 
 
 def log(*a):
@@ -60,9 +81,14 @@ def _frame(**cols) -> pd.DataFrame:
     return df
 
 
+def _nfkc(s: str) -> str:
+    """Many web comments use Arabic presentation forms (U+FExx): the same letters, but unknown to every filter."""
+    return unicodedata.normalize("NFKC", s)
+
+
 def _split_by_script(darija: pd.Series) -> tuple[list[str], list[str]]:
     ar, la = [], []
-    for s in darija.fillna("").astype(str):
+    for s in darija.fillna("").astype(str).map(_nfkc):
         sc = script_of(s)
         ar.append(s if sc == "arabic" else "")
         la.append(s if sc == "latin" else "")
@@ -92,6 +118,8 @@ def load_doda10k() -> pd.DataFrame:
 
 def clone_doda(cache: Path) -> Path:
     """The DODa GitHub repo (CC BY-NC 4.0): 49K human sentences + a 60K-entry lexicon with spelling variants."""
+    if use_local() and (LOCAL / "doda-github" / "sentences").exists():
+        return LOCAL / "doda-github"
     path = cache / "doda-github"
     if not (path / "sentences").exists():
         cache.mkdir(parents=True, exist_ok=True)
@@ -125,22 +153,11 @@ def load_doda500k(cache: Path, modes=("doda_grounded",), cap: int | None = None)
                   en=df[en], source="doda500k_synth")
 
 
-def load_darijabridge(cap: int | None = None) -> pd.DataFrame:
-    """M-A-D/DarijaBridge (Apache 2.0): 1.2M community Darija-English pairs; keep quality == 1, use corrections."""
-    df = _hf("M-A-D/DarijaBridge", split="train")
-    if "quality" in df:
-        q1 = df[df["quality"] == 1]
-        if len(q1) > 0.2 * len(df):
-            df = q1
-    en = df["translation"].astype(str)
-    if "correction" in df and "corrected" in df:
-        corr = df["corrected"].fillna(False).astype(bool) & df["correction"].fillna("").astype(str).str.len().gt(0)
-        en = en.where(~corr, df["correction"].astype(str))
-    df = df.assign(_en=en)
-    if cap and len(df) > cap:
-        df = df.sample(cap, random_state=0)
-    ar, la = _split_by_script(df["sentence"])
-    return _frame(darija_ar=ar, darija_latn=la, en=df["_en"], source="darijabridge")
+def load_arabizi_pairs() -> pd.DataFrame:
+    """ilias-brh/english-darija-arabizi-sentence-pairs (CC BY-NC-SA 4.0): 280K Arabizi-English pairs."""
+    df = _hf("ilias-brh/english-darija-arabizi-sentence-pairs")
+    ar, la = _split_by_script(df["darija"])
+    return _frame(darija_ar=ar, darija_latn=la, en=df["english"], source="arabizi_pairs")
 
 
 def load_atlasia() -> pd.DataFrame:
@@ -150,7 +167,9 @@ def load_atlasia() -> pd.DataFrame:
         try:
             df = _hf("atlasia/darija_english", cfg)
             ar, la = _split_by_script(df[_pick(df, "darija")])
-            parts.append(_frame(darija_ar=ar, darija_latn=la, en=df[_pick(df, "english")], source=f"atlasia_{cfg}"))
+            en = df[_pick(df, "english", "en")].fillna("").astype(str)
+            en = en.str.replace(r"^[^\n]{0,120}(?:translation|English)[^\n]{0,80}:\s*\n+", "", regex=True)   # LLM preamble
+            parts.append(_frame(darija_ar=ar, darija_latn=la, en=en, source=f"atlasia_{cfg}"))
         except Exception as e:                                     # noqa: BLE001
             log(f"atlasia/{cfg} skipped: {type(e).__name__}: {str(e)[:120]}")
     return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=COLS)
@@ -237,7 +256,7 @@ def load_terjamabench() -> pd.DataFrame:
 def clean(df: pd.DataFrame, max_tokens: int = 80) -> pd.DataFrame:
     df = df.copy()
     for c in ("darija_ar", "darija_latn", "en", "msa"):
-        df[c] = df[c].astype(str).str.replace(r"\s+", " ", regex=True).str.strip()
+        df[c] = df[c].astype(str).map(_nfkc).str.replace(r"\s+", " ", regex=True).str.strip()
     df.loc[~df.darija_ar.str.contains(AR_CHAR), "darija_ar"] = ""        # wrong script in a column -> drop the cell
     df.loc[df.darija_latn.str.contains(AR_CHAR), "darija_latn"] = ""
     df.loc[df.en.str.contains(AR_CHAR), "en"] = ""
@@ -294,15 +313,15 @@ def build_corpus(cache: Path, profile: dict, madar_dir: str | None = None, quick
             stats[name] = f"skipped ({type(e).__name__})"
             log(f"{name:16s} skipped: {type(e).__name__}: {str(e)[:200]}")
 
-    attempt("doda10k", load_doda10k)
+    attempt("doda10k", lambda: stored("doda10k", load_doda10k))
     if "doda10k" not in loaded:
-        raise SystemExit("DODa-10K could not be loaded: check the network / Hugging Face access and retry.")
+        raise SystemExit("DODa-10K could not be loaded: data/corpora/ is missing and Hugging Face is not reachable.")
     attempt("doda_human", lambda: load_doda_sentences(cache))
     if profile.get("synthetic", True) and not quick:
-        attempt("doda500k_synth", lambda: load_doda500k(cache, cap=profile["synthetic_cap"]))
+        attempt("doda500k_synth", lambda: stored("doda500k", lambda: load_doda500k(cache), profile["synthetic_cap"]))
     if not quick:
-        attempt("darijabridge", lambda: load_darijabridge(cap=profile["bridge_cap"]))
-        attempt("atlasia", load_atlasia)
+        attempt("arabizi_pairs", lambda: stored("arabizi_pairs", load_arabizi_pairs, profile["arabizi_cap"]))
+        attempt("atlasia", lambda: stored("atlasia", load_atlasia))
         attempt("terjman_v2", lambda: load_group(TERJMAN, "terjman_v2", profile.get("terjman_cap")))
         attempt("multilingual_22k", lambda: load_group([MULTILINGUAL_22K], "multilingual_22k"))
         attempt("small_sets", lambda: load_group(SMALL_SETS, "small_sets"))
@@ -326,6 +345,7 @@ def build_corpus(cache: Path, profile: dict, madar_dir: str | None = None, quick
 
     others = [df for n, df in loaded.items() if n != "doda10k"]
     train = pd.concat([tr_gold, *others], ignore_index=True)
+    train = train.drop_duplicates(["darija_ar", "darija_latn", "en", "msa"])     # the same row in two corpora
     train = remove_leakage(train, [valid, *tests.values()])
     if quick:
         valid, tests = valid.head(100), {k: v.head(100) for k, v in tests.items()}
