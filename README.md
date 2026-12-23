@@ -8,10 +8,16 @@ equivalent (tagine, hchouma, tbarkellah, l7anout...).
 
 ## Quick start on Vast.ai (copy and paste)
 
-The same command installs the project the first time and updates it afterwards:
+| File | What it does |
+|---|---|
+| `train.sh` | trains the model, evaluates it, uploads it to Hugging Face, starts the demo |
+| `deploy.sh` | starts the demo with a model saved on Hugging Face, without training |
+| `upload.sh` | uploads the model already trained on this machine (only needed if the upload of `train.sh` failed) |
+
+Each one installs the project the first time and updates the code afterwards. To train:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/vast.sh | bash
+curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/train.sh | bash
 ```
 
 - **First time:** clones the code into `/workspace/nlp`, asks for your Hugging Face token (type **Write**, see below),
@@ -22,16 +28,18 @@ curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/vast.sh | bash
   never touched). Files edited on the instance are put in `git stash`, local commits in a backup branch.
 - **While training is running:** nothing is changed, unless you ask with `RESTART=1`.
 
-| Command (after the first run) | What it does |
+| Command (after the first run, in `/workspace/nlp`) | What it does |
 |---|---|
-| `bash /workspace/nlp/vast.sh` | update, then run |
-| `bash /workspace/nlp/vast.sh update` | update the code only |
-| `bash /workspace/nlp/vast.sh upload` | upload the model already trained, without training again |
-| `bash /workspace/nlp/vast.sh deploy v2` | download version `v2` and start the demo, without training (no number: the newest) |
-| `bash /workspace/nlp/vast.sh logs` | follow the run |
-| `bash /workspace/nlp/vast.sh link` | show the public demo link |
-| `bash /workspace/nlp/vast.sh stop` | stop training and demo |
-| `RETRAIN=1 bash /workspace/nlp/vast.sh` | train again, for example after a change to the data or the model code |
+| `bash train.sh` | update the code, then run; a model already trained is kept |
+| `RETRAIN=1 bash train.sh` | train again, for example after a change to the data or the model code |
+| `bash deploy.sh v2` | download version `v2` and start the demo (no number: the newest) |
+| `bash upload.sh` | upload the model already trained, without training again |
+| `bash train.sh logs` | follow the run |
+| `bash train.sh link` | show the public demo link |
+| `bash train.sh stop` | stop training and demo |
+| `bash train.sh update` | update the code only |
+
+`logs`, `link`, `stop` and `update` work the same way with `deploy.sh`.
 
 Variants (put them before `bash`, for example `curl ... | PROFILE=quick bash`):
 
@@ -54,7 +62,7 @@ Times are estimates for an A100/RTX 4090 class GPU. Give the instance at least 8
 
 ## Hugging Face token
 
-`vast.sh` asks for it when it starts and checks it before the training. It is used to upload the trained model and to
+`train.sh` asks for it when it starts and checks it before the training. It is used to upload the trained model and to
 download the protected corpora. Press Enter without a token to train without either.
 
 **Never put the token in a file of this repository, in a commit or in a chat.** Paste it only in the Vast.ai terminal.
@@ -104,7 +112,7 @@ M-A-D/DarijaBridge was removed: its rows are FLORES sentences, most without a tr
 | [Terjman-v2 580K](https://huggingface.co/datasets/BounharAbdelaziz/Terjman-v2-English-Darija-Dataset-580K) and [350K](https://huggingface.co/datasets/BounharAbdelaziz/Terjman-v2-English-Morocco-Darija-Dataset-350K) | 579K + 355K rows, de-duplicated and capped by profile | not stated on the cards | training; **gated**: accept the conditions on each page, then set `HF_TOKEN` |
 | [Darija Multilingual 22K](https://huggingface.co/datasets/BounharAbdelaziz/Morocco-Darija-Translation-Dataset-Multilingual-22K) | ~22K | not stated on the card | training; **gated**, same steps |
 | [arabml](https://huggingface.co/datasets/AbderrahmanSkiredj1/arabml_darija_english_parallel_dataset) + [atlasia synthetic](https://huggingface.co/datasets/atlasia/Synthetic-Data-English-Darija) | <10K + 1K | not stated on the cards | training |
-| MADAR-26 (Rabat, Fes) | ~12K with MSA | on request from CAMeL Lab | optional: `MADAR_DIR=/path bash vast.sh` |
+| MADAR-26 (Rabat, Fes) | ~12K with MSA | on request from CAMeL Lab | optional: `MADAR_DIR=/path bash train.sh` |
 | PADIC | Moroccan dialects ↔ MSA | research licence | not downloadable automatically; can be added like MADAR |
 | [FLORES+](https://huggingface.co/datasets/openlanguagedata/flores_plus) devtest `ary_Arab` | 1,012 | CC BY-SA 4.0, gated | test only (needs `HF_TOKEN`) |
 | [atlasia/TerjamaBench](https://huggingface.co/datasets/atlasia/TerjamaBench) | 850 culture-rich sentences | gated | test only (needs `HF_TOKEN`) |
@@ -167,8 +175,9 @@ These are on different test sets and directions, so treat them as orders of magn
 
 | File | What it is |
 |---|---|
-| `vast.sh` | the one command: download or update the code, then run |
-| `run_vast.sh` | install, pipeline, demo (started by `vast.sh`) |
+| `train.sh`, `deploy.sh`, `upload.sh` | the three commands, see the quick start |
+| `scripts/common.sh` | what they share: get or update the code, ask for the token, start the run |
+| `scripts/run_steps.sh` | the steps: install, train, evaluate, upload, demo |
 | `pipeline.py` | `prepare`, `train`, `evaluate`, or `all`; `--help` for options |
 | `darija_mt/data.py` | dataset loaders, cleaning, leakage filter, split |
 | `darija_mt/text.py` | normalization, script detection, Arabizi → Arabic transliteration |
@@ -180,17 +189,17 @@ These are on different test sets and directions, so treat them as orders of magn
 | `darija_mt/evaluate.py` | chrF++ / BLEU, result tables and plot |
 | `darija_mt/translator.py` | the translator used by both apps |
 | `app_gradio.py`, `app_api.py` + `static/index.html` | the two demos |
-| `scripts/hub.py` | uploads / downloads the versions of the model (called by `vast.sh`) |
+| `scripts/model_versions.py` | uploads / downloads the versions of the model |
 | `scripts/export_corpora.py` | rebuilds `data/corpora/` from the original sources |
-| `scripts/serve.sh` | start a demo with a public link (`gradio` or `api`) |
+| `scripts/start_demo.sh` | start a demo with a public link (`gradio` or `api`) |
 | `notebooks/DarijaMT.ipynb` | the pipeline step by step, with tables and error analysis, for the presentation |
 | `tests/` | unit tests: `python -m pytest -q` |
 
 ## Demo
 
 ```bash
-bash scripts/serve.sh gradio   # https://xxxx.gradio.live (falls back to api automatically if the share link fails)
-bash scripts/serve.sh api      # FastAPI on port 8000 + https://xxxx.trycloudflare.com
+bash scripts/start_demo.sh gradio   # https://xxxx.gradio.live (falls back to api automatically if the share link fails)
+bash scripts/start_demo.sh api      # FastAPI on port 8000 + https://xxxx.trycloudflare.com
 ```
 
 API: `curl -X POST localhost:8000/api/translate -H 'Content-Type: application/json' -d '{"text":"wach 3ndek lw9t?"}'`
@@ -211,22 +220,22 @@ The demo runs only while the Vast instance runs. To start it again elsewhere, se
 Each finished training is uploaded to [elghrib/darija](https://huggingface.co/elghrib/darija) (created as a private
 repository if it does not exist) with its own tag: `v1`, `v2`, `v3`... A version contains the model, the glossary, the
 predictions and the scores. The training data is never uploaded, because it can contain protected corpora. The `quick` test
-model is not uploaded.
+model is not uploaded. A model uploaded by hand, without a tag, is treated as `v1`.
 
 **A model is already trained but not uploaded** (also after a failed upload). This uploads it without training again and
 without stopping the demo:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/vast.sh | bash -s upload
+curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/upload.sh | bash
 ```
 
 **Deploy a version on a new GPU server** (a **Read** token is enough). Without a number, the newest version is used:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/vast.sh | bash -s deploy v1
+curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/deploy.sh | bash -s v1
 ```
 
-It downloads the model, skips the training and starts the demo; `bash /workspace/nlp/vast.sh link` shows the public link.
+It downloads the model, skips the training and starts the demo; `bash /workspace/nlp/deploy.sh link` shows the public link.
 A local model that was never uploaded is kept in `outputs-<date>/`.
 
 **Before destroying a Vast.ai instance**, check that the version is listed on the

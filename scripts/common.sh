@@ -1,27 +1,7 @@
 #!/usr/bin/env bash
-# Traducteur darija sur Vast.ai : un seul script pour la première installation ET les mises à jour.
-#
-#   curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/vast.sh | bash
-#
-# Première fois : télécharge le code, demande le token Hugging Face, installe, entraîne, évalue, envoie le modèle
-# sur Hugging Face (v1, puis v2 au prochain entraînement...), puis lance la démo.
-# Fois suivantes : récupère les modifications de GitHub et relance la démo, sans refaire l'entraînement.
-#
-#   bash vast.sh            télécharger ou mettre à jour, puis exécuter
-#   bash vast.sh update     télécharger ou mettre à jour seulement
-#   bash vast.sh upload     envoyer sur Hugging Face le modèle déjà entraîné
-#   bash vast.sh deploy v2  lancer la démo avec une version enregistrée, sans entraînement (sans numéro : la dernière)
-#   bash vast.sh logs       suivre l'exécution (Ctrl+C arrête l'affichage, pas le calcul)
-#   bash vast.sh link       afficher le lien public de la démo
-#   bash vast.sh stop       arrêter l'entraînement et la démo
-#
-# Options, à placer avant "bash" :
-#   PROFILE=quick|fast|standard|best   taille du modèle (défaut : standard)
-#   RETRAIN=1    refaire l'entraînement même si un modèle existe
-#   RESTART=1    interrompre une exécution en cours et repartir avec le nouveau code
-#   HF_REPO=elghrib/darija   nom du dépôt Hugging Face | HF_UPLOAD=0   ne pas envoyer le modèle
-#   HF_TOKEN=...   évite la question du token | SERVE=api | LLM=1 : voir README.md
-#   BRANCH=main | WORKSPACE=/workspace
+# Shared by train.sh, deploy.sh and upload.sh: gets or updates the code, asks for the Hugging Face token, starts the run.
+# Not meant to be run directly. Options (put them before "bash"):
+#   WORKSPACE=/workspace  BRANCH=main  HF_TOKEN=...  HF_REPO=elghrib/darija  RESTART=1  and those of scripts/run_steps.sh
 
 set -euo pipefail
 
@@ -37,16 +17,16 @@ PID_FILE="$DIR/.run.pid"
 say() { printf '\n== %s\n' "$*"; }
 die() { printf '\nERREUR : %s\n' "$*" >&2; exit 1; }
 
-run_pid() {                      # PID de run_vast.sh s'il tourne encore
+run_pid() {                      # PID de run_steps.sh s'il tourne encore
   local pid
   pid="$(cat "$PID_FILE" 2>/dev/null || true)"
-  [ -n "$pid" ] && ps -o args= -p "$pid" 2>/dev/null | grep -q "run_vast.sh" && echo "$pid"
+  [ -n "$pid" ] && ps -o args= -p "$pid" 2>/dev/null | grep -q "run_steps.sh" && echo "$pid"
 }
 
 stop_all() {                     # entraînement et démo : tout est dans le même groupe de processus
   local pid
   pid="$(cat "$PID_FILE" 2>/dev/null || true)"
-  if [ -n "$pid" ] && ps -eo pgid=,args= | awk -v g="$pid" '$1 == g' | grep -qE "run_vast|pipeline.py|app_gradio|app_api|cloudflared"; then
+  if [ -n "$pid" ] && ps -eo pgid=,args= | awk -v g="$pid" '$1 == g' | grep -qE "run_steps|pipeline.py|app_gradio|app_api|cloudflared"; then
     kill -TERM -- "-$pid" 2>/dev/null || true
     sleep 3
     kill -KILL -- "-$pid" 2>/dev/null || true
@@ -166,25 +146,31 @@ follow() {
 
 show_link() {
   grep -hoE "https://[a-z0-9-]+\.(gradio\.live|trycloudflare\.com)" "$LOG" 2>/dev/null | grep -v "//api\." | tail -1 | grep . \
-    || echo "Pas encore de lien : la démo démarre à la fin de l'exécution. Suivi : bash $DIR/vast.sh logs"
+    || echo "Pas encore de lien : la démo démarre à la fin de l'exécution. Suivi : bash $DIR/train.sh logs"
 }
 
-main() {
-  local cmd="${1:-run}"
+main() {                         # $1 = train | deploy | upload, puis les arguments de la personne
+  local cmd="$1" script="$DIR/$1.sh"
+  shift
+  case "${1:-}" in
+    logs|link|stop|update) cmd="$1" ;;
+    "") ;;
+    *) if [ "$cmd" != "deploy" ] || ! [[ "$1" =~ ^v[0-9]+$ ]]; then
+         die "argument inconnu : $1 (possibles : logs, link, stop, update$([ "$cmd" = deploy ] && echo ', ou une version comme v1'))"
+       fi ;;
+  esac
   case "$cmd" in
     logs) [ -f "$LOG" ] || die "aucune exécution pour l'instant"; tail -n 50 -f "$LOG"; return ;;
     link) show_link; return ;;
     stop) stop_all; echo "Arrêté."; return ;;
-    run|update|upload|deploy) ;;
-    *) die "commande inconnue : $cmd (run, update, upload, deploy, logs, link, stop)" ;;
   esac
 
   # Le code n'est jamais changé pendant un entraînement : Python charge des fichiers en cours de route.
   if [ -n "$(run_pid || true)" ]; then
     if [ "${RESTART:-0}" != "1" ]; then
       say "Une exécution est déjà en cours : rien n'a été modifié"
-      echo "Suivre : bash $DIR/vast.sh logs"
-      echo "L'interrompre et repartir avec le nouveau code : RESTART=1 bash $DIR/vast.sh"
+      echo "Suivre : bash $script logs"
+      echo "L'interrompre et repartir avec le nouveau code : RESTART=1 bash $script"
       return
     fi
     say "Arrêt de l'exécution en cours"
@@ -195,7 +181,7 @@ main() {
     fetch_code
     [ "$cmd" = "update" ] && return
     # La suite est faite par la version de ce script qui vient d'être récupérée.
-    VAST_FETCHED=1 WORKSPACE="$WORKSPACE" exec bash "$DIR/vast.sh" "$@" </dev/null
+    VAST_FETCHED=1 WORKSPACE="$WORKSPACE" exec bash "$script" "$@" </dev/null
   fi
 
   case "$cmd" in
@@ -203,13 +189,13 @@ main() {
       ask_token write
       [ -n "${HF_TOKEN:-}" ] || die "l'envoi a besoin d'un token de type Write."
       cd "$DIR"
-      "$(command -v python || command -v python3)" scripts/hub.py push      # le même Python que run_vast.sh
+      "$(command -v python || command -v python3)" scripts/model_versions.py push      # le même Python que run_steps.sh
       return ;;
     deploy)
       ask_token read
       [ -n "${HF_TOKEN:-}" ] || die "le dépôt du modèle est privé : un token est nécessaire."
-      export DEPLOY="${2:-latest}" ;;
-    run)
+      export DEPLOY="${1:-latest}" ;;
+    train)
       if needs_token; then ask_token write; fi ;;
   esac
 
@@ -217,10 +203,9 @@ main() {
   say "Lancement (journal : $LOG)"
   cd "$DIR"
   : > "$LOG"
-  setsid nohup bash run_vast.sh >> "$LOG" 2>&1 </dev/null &
+  setsid nohup bash scripts/run_steps.sh >> "$LOG" 2>&1 </dev/null &
   echo $! > "$PID_FILE"
-  echo "Lien de la démo, à la fin : bash $DIR/vast.sh link"
+  echo "Lien de la démo, à la fin : bash $script link"
   follow
 }
 
-main "$@"; exit

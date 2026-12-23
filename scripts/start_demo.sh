@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start the demo. Usage: bash scripts/serve.sh [gradio|api]
+# Start the demo. Usage: bash scripts/start_demo.sh [gradio|api]
 #   gradio : Gradio app with a public https://xxxx.gradio.live link (port 7860)
 #   api    : FastAPI page on port 8000 + a free Cloudflare quick tunnel (https://xxxx.trycloudflare.com)
 set -euo pipefail
@@ -18,7 +18,7 @@ if [ "$MODE" = "gradio" ]; then
     kill -0 $APP 2>/dev/null || { echo "The demo stopped with an error:"; tail -20 app.log; exit 1; }
     sleep 5
   done
-  echo "No gradio.live link after 5 minutes: check app.log, or run: bash scripts/serve.sh api"
+  echo "No gradio.live link after 5 minutes: check app.log, or run: bash scripts/start_demo.sh api"
 else
   nohup python app_api.py > app.log 2>&1 &
   APP=$!

@@ -7,7 +7,7 @@ from unittest.mock import create_autospec
 import pytest
 from huggingface_hub import HfApi
 
-spec = importlib.util.spec_from_file_location("hub", Path(__file__).resolve().parent.parent / "scripts" / "hub.py")
+spec = importlib.util.spec_from_file_location("model_versions", Path(__file__).resolve().parent.parent / "scripts" / "model_versions.py")
 hub = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hub)
 
@@ -20,9 +20,10 @@ def api(monkeypatch):
     a.whoami.return_value = {"name": "me"}
     a.list_repo_refs.side_effect = lambda repo: NS(tags=[NS(name=t) for t in tags])
     a.create_tag.side_effect = lambda repo, *, tag, revision: tags.append(tag)
+    a.list_repo_files.return_value = []
     a.upload_folder.return_value = NS(oid="abc")
 
-    def download(repo, *, revision, local_dir):
+    def download(repo, *, revision, local_dir, ignore_patterns):
         trained(Path(local_dir), text=revision)
     a.snapshot_download.side_effect = download
     a.tags = tags
@@ -74,3 +75,24 @@ def test_pull_latest_or_chosen_and_keep_local_only_model(api, tmp_path):
     assert len(list(tmp_path.iterdir())) == 2                      # v2 is online, so it is simply replaced
     with pytest.raises(SystemExit):
         hub.pull(api, "v7", out)
+
+
+def test_model_uploaded_by_hand_is_v1(api, tmp_path):
+    api.list_repo_files.return_value = ["nllb_finetuned/config.json"]
+    assert hub.push(api, trained(tmp_path / "outputs")) == "v2" and api.tags == ["v1", "v2"]
+
+
+def test_flat_upload_by_hand_with_a_read_token(api, tmp_path):
+    api.list_repo_files.return_value = ["config.json"]
+    api.create_tag.side_effect = PermissionError("read only")
+
+    def flat(repo, *, revision, local_dir, ignore_patterns):
+        assert revision == "main"
+        Path(local_dir).mkdir()
+        (Path(local_dir) / "config.json").write_text("flat")
+        (Path(local_dir) / "training_info.json").write_text('{"base": "facebook/nllb-200-1.3B"}')
+    api.snapshot_download.side_effect = flat
+    out = tmp_path / "outputs"
+    assert hub.pull(api, None, out) == "v1"
+    assert (out / "nllb_finetuned" / "config.json").read_text() == "flat"
+    assert hub.read(out / "trained_profile") == "standard"
