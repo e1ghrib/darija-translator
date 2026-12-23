@@ -99,7 +99,7 @@ follow() {
 }
 
 show_link() {
-  grep -hoE "https://[a-z0-9-]+\.(gradio\.live|trycloudflare\.com)" "$LOG" 2>/dev/null | tail -1 | grep . \
+  grep -hoE "https://[a-z0-9-]+\.(gradio\.live|trycloudflare\.com)" "$LOG" 2>/dev/null | grep -v "//api\." | tail -1 | grep . \
     || echo "Pas encore de lien : la démo démarre à la fin de l'exécution. Suivi : bash $DIR/vast.sh logs"
 }
 

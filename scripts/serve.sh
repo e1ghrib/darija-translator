@@ -34,7 +34,7 @@ else
   pkill -f "cloudflared tunnel" 2>/dev/null || true
   nohup cloudflared tunnel --url http://localhost:8000 > tunnel.log 2>&1 &
   for i in $(seq 1 30); do
-    URL=$(grep -o "https://[a-z0-9-]*\.trycloudflare\.com" tunnel.log | head -1 || true)
+    URL=$(grep -o "https://[a-z0-9-]*\.trycloudflare\.com" tunnel.log | grep -v "//api\." | head -1 || true)
     [ -n "$URL" ] && { echo "Public link: $URL"; exit 0; }
     sleep 2
   done

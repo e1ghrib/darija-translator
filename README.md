@@ -195,10 +195,7 @@ bash scripts/serve.sh api      # FastAPI on port 8000 + https://xxxx.trycloudfla
 API: `curl -X POST localhost:8000/api/translate -H 'Content-Type: application/json' -d '{"text":"wach 3ndek lw9t?"}'`
 returns `en`, `msa`, `darija_arabic` and `notes` (words with no direct equivalent, expressions, unknown words).
 
-The demo runs only while the Vast instance runs. To keep the model, upload it to Hugging Face before destroying the instance:
-`hf auth login` then `hf upload your-name/darija-nllb outputs/nllb_finetuned . --private`, and later
-`DARIJA_MT_MODEL=your-name/darija-nllb HF_TOKEN=hf_... python app_api.py` on any machine (CPU works, ~2-5 s per sentence
-for 1.3B; set `DARIJA_MT_BEAMS=1` to speed it up).
+The demo runs only while the Vast instance runs. To keep the model and start it again elsewhere, see the next section.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -207,6 +204,60 @@ for 1.3B; set `DARIJA_MT_BEAMS=1` to speed it up).
 | `DARIJA_MT_BEAMS` | 5 | beam size |
 | `HF_TOKEN` | none | gated datasets / private model |
 | `HOST`, `PORT` | 0.0.0.0, 7860 (Gradio) / 8000 (API) | |
+
+## Save the model to Hugging Face and redeploy it
+
+Do this after training and **before destroying the Vast.ai instance**: destroying it deletes the model. (A *stopped*
+instance keeps its files, but Vast.ai still charges for the disk.) If your folder is `~/nlp`, use it instead of
+`/workspace/nlp`.
+
+### 1. Check that training and evaluation are finished
+
+```bash
+cd /workspace/nlp
+cat outputs/trained_profile outputs/results.md
+```
+
+It prints the profile (`standard`, `fast` or `best`), then the scores. `quick` is only the test model. "No such file"
+means that the run is not finished: follow it with `bash vast.sh logs`.
+
+### 2. Push the model to Hugging Face
+
+Create a token of type **Write** on <https://huggingface.co/settings/tokens>. Replace `YOUR_NAME` with your Hugging Face
+user name; the first command asks for the token.
+
+```bash
+hf auth login
+hf upload YOUR_NAME/darija-nllb outputs . --private --exclude "data/*" --exclude "cache/*" --exclude "checkpoints/*"
+```
+
+This creates a private repository with the model, the glossary, the transliteration table, the predictions and the scores.
+The training data is left out: it can contain protected corpora, and the script rebuilds it when needed. Before
+destroying the instance, open `https://huggingface.co/YOUR_NAME/darija-nllb/tree/main` and check that it shows
+`trained_profile`, `results.md` and `nllb_finetuned/model.safetensors`.
+
+### 3. Redeploy on a new GPU server
+
+A **Read** token is enough here.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/vast.sh | bash -s update   # code only
+cd /workspace/nlp
+pip install -q -r requirements.txt
+hf auth login
+hf download YOUR_NAME/darija-nllb --local-dir outputs
+bash vast.sh
+```
+
+`vast.sh` finds the trained model, prints `already trained: kept`, skips training and starts the demo. Show the public link
+with `bash vast.sh link`. Do not set `PROFILE` or `RETRAIN=1` here, they can start a new training.
+
+Without a GPU, replace the last line by `python app_api.py` and open port 8000 (`DARIJA_MT_BEAMS=1` makes it faster).
+
+### 4. Push a newer model
+
+After another training, run step 2 again: the new files replace the old ones, and the older version stays in the history
+of the Hugging Face repository.
 
 ## Licence
 
