@@ -6,7 +6,7 @@
 #   bash menu.sh results     scores of the last evaluation (same)
 #   bash menu.sh --help
 #
-# The menu only collects choices: the work is done by train.sh, deploy.sh, upload.sh, scripts/run_steps.sh and
+# The menu only collects choices: the work is done by train.sh, upload.sh, scripts/run_steps.sh and
 # pipeline.py, which keep working on their own. For scripts without a terminal, use those directly (see README.md).
 { set +x; } 2>/dev/null                           # "bash -x menu.sh" would print the Hugging Face token
 set -uo pipefail
@@ -49,7 +49,7 @@ main_menu() {
     status_line
     echo
     echo " 1. Train Model"
-    echo " 2. Deploy Existing Model"
+    echo " 2. Deploy on Google Colab"
     echo " 3. Upload Trained Model"
     echo " 4. Evaluate Models"
     echo " 5. Model Configuration"
@@ -64,7 +64,7 @@ main_menu() {
     choose 1 12
     case "$ANSWER" in
       1) train_model; pause ;;
-      2) deployment_menu ;;
+      2) deploy_on_colab; pause ;;
       3) upload_model; pause ;;
       4) evaluation_menu ;;
       5) model_menu ;;

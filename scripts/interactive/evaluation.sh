@@ -11,7 +11,7 @@ run_evaluation() {               # run_evaluation SYSTEMS [1 = with Atlas-Chat]
   local systems="$1" llm="${2:-0}" profile steps=evaluate
   profile="$(trained_profile)"; profile="${profile:-$S_PROFILE}"
   if ! has_model && [[ "$systems" == *D* || "$systems" == *F_* ]]; then
-    echo "No trained model here: systems D, D+ and F will be skipped. Train or deploy a model first to score them."
+    echo "No trained model here: systems D, D+ and F will be skipped. Train a model first to score them, or download one: python scripts/model_versions.py pull"
     confirm "Continue with the others?" || return
   fi
   RUN_ENV=("PROFILE=$profile" "LLM=$llm") PASS_TOKEN=0

@@ -5,7 +5,7 @@ logs_menu() {
   while true; do
     clear_screen
     menu "LOGS AND RESULTS" \
-      "Follow the log of the run (training, evaluation, deployment)" \
+      "Follow the log of the run (training, evaluation, demo)" \
       "Errors and warnings of the run" \
       "Demo log" \
       "Cloudflare tunnel log" \
