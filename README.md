@@ -6,6 +6,54 @@ Translates Moroccan Darija written in Arabic letters (`واش عندك الوق�
 (`wach 3ndek lw9t?`) into English and Modern Standard Arabic, and explains the words that have no direct
 equivalent (tagine, hchouma, tbarkellah, l7anout...).
 
+## Interactive menu
+
+One command, with nothing to remember:
+
+```bash
+bash menu.sh
+```
+
+On a new machine, get the project first: `git clone https://github.com/e1ghrib/nlp.git /workspace/nlp && cd /workspace/nlp`.
+
+The menu asks questions, shows a summary with the equivalent command, and starts nothing long, public or hard to undo
+without a confirmation. It calls the scripts of the next section, which keep working on their own. Enter accepts the
+answer in brackets, `0` goes back, and a run continues in the background if you close the menu or the terminal.
+
+| Option | What you can do there |
+|---|---|
+| 1. Train Model | choose the profile (quick, fast, standard, best), then retrain, upload, gated datasets, Atlas-Chat-9B, datasets |
+| 2. Deploy Existing Model | latest version or a chosen one (`v1`, `v2`...), Gradio or FastAPI, public link, stop, log |
+| 3. Upload Trained Model | send the model of this machine to Hugging Face as the next version |
+| 4. Evaluate Models | systems A, B, C, D, D+, F, with or without E, or only some; leaderboard, Arabic / Latin script and English / MSA comparisons, plots, CSV files |
+| 5. Model Configuration | default profile, demo interface, engine and beam size; the model on this machine |
+| 6. Dataset Configuration | local copies or Hugging Face originals, gated datasets, MADAR, synthetic data; prepare and clean now |
+| 7. Hugging Face Configuration | token, authentication check, destination repository, upload, versions, deployment |
+| 8. Demo Management | start, status, public link, stop, log |
+| 9. GitHub Repository Management | status, pull, modifications, backup, commit, push, history, branches, remote status, stash |
+| 10. Logs and Results | follow the run, errors, demo logs, scores, GPU and disk |
+| 11. Update Project | install the changes of GitHub, and the Python packages if you want |
+
+**Examples**
+
+- *Train and upload:* `1`, then `3` (standard), answer the questions, paste the token when asked, check the summary, `y`.
+- *Deploy version 2 on a new server:* `2`, `2`, choose `v2` in the list, `1` (Gradio), `y`. Then `5` shows the public link.
+- *Score only the fine-tuned model again:* `4`, `3`, `D D+`, `y`. Then `4` shows the leaderboard.
+- *Save your work on GitHub:* `9`, `3` to look at the changes, `5` to commit, `6` to push.
+
+**Models and versions.** Before a new training replaces a model, the menu proposes to keep it in `outputs-<date>/`.
+Uploaded versions are never replaced: each upload is a new one (see "Model versions on Hugging Face").
+
+**Hugging Face token.** It is typed without being displayed, kept in memory until the menu closes, and given only to the
+commands that need it. The other choices are saved in `.menu.conf`, which git ignores.
+
+**GitHub.** The menu never force-pushes and never overwrites a modified file: when the same file changed here and on GitHub,
+it asks before putting your version aside with `git stash`. It refuses to commit or push access tokens, model files,
+`outputs/`, files over 50 MB, and datasets outside `data/corpora/`. Unlike `bash train.sh`, which installs the `main`
+branch before each run, the menu always runs the code that is in the folder; updating is a separate choice (11).
+
+**Scripts without a terminal** can use `bash menu.sh status` and `bash menu.sh results`, and the commands below to train or deploy.
+
 ## Quick start on Vast.ai (copy and paste)
 
 | File | What it does |
@@ -51,6 +99,8 @@ Variants (put them before `bash`, for example `curl ... | PROFILE=quick bash`):
 | `PROFILE=best` | NLLB-200 3.3B, 1.2M examples, Adafactor + gradient checkpointing | 48-80 GB, ~8-12 h |
 | `LLM=1` | also evaluates Atlas-Chat-9B (Darija LLM) as system E | +20 GB, +20 min |
 | `SERVE=api` | FastAPI page + Cloudflare link instead of Gradio | |
+| `GATED=0` | keeps the token for the upload only: the gated datasets are not used | |
+| `DMT_DATA=hub` | downloads the original corpora instead of reading `data/corpora/` | |
 | `SKIP_TRAIN=1` | only restart the demo with the model already trained | |
 | `HF_UPLOAD=0` | do not ask for a token, do not upload the model | |
 | `HF_REPO=user/name` | upload to another repository than `elghrib/darija` | |
@@ -176,6 +226,7 @@ These are on different test sets and directions, so treat them as orders of magn
 | File | What it is |
 |---|---|
 | `train.sh`, `deploy.sh`, `upload.sh` | the three commands, see the quick start |
+| `menu.sh`, `scripts/interactive/` | the interactive menu, one file per section |
 | `scripts/common.sh` | what they share: get or update the code, ask for the token, start the run |
 | `scripts/run_steps.sh` | the steps: install, train, evaluate, upload, demo |
 | `pipeline.py` | `prepare`, `train`, `evaluate`, or `all`; `--help` for options |
@@ -190,6 +241,7 @@ These are on different test sets and directions, so treat them as orders of magn
 | `darija_mt/translator.py` | the translator used by both apps |
 | `app_gradio.py`, `app_api.py` + `static/index.html` | the two demos |
 | `scripts/model_versions.py` | uploads / downloads the versions of the model |
+| `scripts/show_results.py` | shows the scores of `outputs/results.csv` in the terminal |
 | `scripts/export_corpora.py` | rebuilds `data/corpora/` from the original sources |
 | `scripts/start_demo.sh` | start a demo with a public link (`gradio` or `api`) |
 | `notebooks/DarijaMT.ipynb` | the pipeline step by step, with tables and error analysis, for the presentation |

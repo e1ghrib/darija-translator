@@ -4,6 +4,8 @@
 #   PROFILE=quick|fast|standard|best   SERVE=gradio|api   LLM=1   RETRAIN=1   SKIP_TRAIN=1   MADAR_DIR=/path
 #   HF_TOKEN=...  HF_REPO=user/name  HF_UPLOAD=0   upload of the trained model (scripts/model_versions.py)
 #   DEPLOY=v2|latest                   download that version instead of training
+#   STEPS="prepare evaluate"           run only these pipeline steps: no upload, no demo (used by menu.sh)
+#   GATED=0                            prepare the data without the token, so without the gated datasets
 #   PIPELINE_ARGS="--no-seq2seq"       extra options for pipeline.py
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -42,7 +44,8 @@ elif [ "${RETRAIN:-0}" != "1" ] && [ -f "$MODEL/config.json" ] && [ -n "$done_pr
     [ -f outputs/results.md ] || steps="evaluate"
   fi
 fi
-PROFILE="${PROFILE:-standard}"
+PROFILE="${PROFILE:-${STEPS:+$done_profile}}"; PROFILE="${PROFILE:-standard}"
+steps="${STEPS:-$steps}"
 
 EXTRA="${PIPELINE_ARGS:-}"
 [ "${LLM:-0}" = "1" ] && EXTRA="$EXTRA --llm"
@@ -53,12 +56,15 @@ for step in $steps; do
   # shellcheck disable=SC2086
   if [ "$step" = "evaluate" ]; then            # hours of training are not lost because of the scores
     python pipeline.py "$step" --profile "$PROFILE" $EXTRA || echo "== WARNING: the evaluation failed, see above"
+  elif [ "$step" = "prepare" ] && [ "${GATED:-1}" = "0" ]; then
+    ( unset HF_TOKEN; export HF_HUB_DISABLE_IMPLICIT_TOKEN=1; python pipeline.py "$step" --profile "$PROFILE" $EXTRA )
   else
     python pipeline.py "$step" --profile "$PROFILE" $EXTRA
   fi
   [ "$step" = "train" ] && echo "$PROFILE" > "$MARK"
 done
 [ -f outputs/results.md ] && { echo "== results"; cat outputs/results.md; }
+if [ -n "${STEPS:-}" ]; then echo "== finished: $STEPS"; exit 0; fi
 
 if [ "${HF_UPLOAD:-1}" != "0" ] && [ -n "${HF_TOKEN:-}" ] && [ "${SKIP_TRAIN:-0}" != "1" ]; then
   echo "== upload to Hugging Face"

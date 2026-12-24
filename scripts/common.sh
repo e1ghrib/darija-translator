@@ -10,7 +10,7 @@ BRANCH="${BRANCH:-main}"
 if [ -z "${WORKSPACE:-}" ]; then
   if [ -d /workspace ]; then WORKSPACE=/workspace; else WORKSPACE="$HOME"; fi
 fi
-DIR="$WORKSPACE/nlp"
+DIR="${NLP_DIR:-$WORKSPACE/nlp}"     # NLP_DIR: set by menu.sh, which works in the folder it is started from
 LOG="$DIR/run.log"
 PID_FILE="$DIR/.run.pid"
 
@@ -20,13 +20,13 @@ die() { printf '\nERREUR : %s\n' "$*" >&2; exit 1; }
 run_pid() {                      # PID de run_steps.sh s'il tourne encore
   local pid
   pid="$(cat "$PID_FILE" 2>/dev/null || true)"
-  [ -n "$pid" ] && ps -o args= -p "$pid" 2>/dev/null | grep -q "run_steps.sh" && echo "$pid"
+  [ -n "$pid" ] && ps -o args= -p "$pid" 2>/dev/null | grep "run_steps.sh" >/dev/null && echo "$pid"
 }
 
 stop_all() {                     # entraînement et démo : tout est dans le même groupe de processus
   local pid
   pid="$(cat "$PID_FILE" 2>/dev/null || true)"
-  if [ -n "$pid" ] && ps -eo pgid=,args= | awk -v g="$pid" '$1 == g' | grep -qE "run_steps|pipeline.py|app_gradio|app_api|cloudflared"; then
+  if [ -n "$pid" ] && ps -eo pgid=,args= | awk -v g="$pid" '$1 == g' | grep -E "run_steps|pipeline.py|app_gradio|app_api|cloudflared" >/dev/null; then
     kill -TERM -- "-$pid" 2>/dev/null || true
     sleep 3
     kill -KILL -- "-$pid" 2>/dev/null || true
@@ -149,6 +149,15 @@ show_link() {
     || echo "Pas encore de lien : la démo démarre à la fin de l'exécution. Suivi : bash $DIR/train.sh logs"
 }
 
+launch() {                       # démarre run_steps.sh en arrière-plan, avec les options déjà exportées
+  stop_all                       # libère le GPU occupé par l'ancienne démo
+  say "Lancement (journal : $LOG)"
+  cd "$DIR"
+  : > "$LOG"
+  setsid nohup bash scripts/run_steps.sh >> "$LOG" 2>&1 </dev/null &
+  echo $! > "$PID_FILE"
+}
+
 main() {                         # $1 = train | deploy | upload, puis les arguments de la personne
   local cmd="$1" script="$DIR/$1.sh"
   shift
@@ -199,12 +208,7 @@ main() {                         # $1 = train | deploy | upload, puis les argume
       if needs_token; then ask_token write; fi ;;
   esac
 
-  stop_all                       # libère le GPU occupé par l'ancienne démo
-  say "Lancement (journal : $LOG)"
-  cd "$DIR"
-  : > "$LOG"
-  setsid nohup bash scripts/run_steps.sh >> "$LOG" 2>&1 </dev/null &
-  echo $! > "$PID_FILE"
+  launch
   echo "Lien de la démo, à la fin : bash $script link"
   follow
 }

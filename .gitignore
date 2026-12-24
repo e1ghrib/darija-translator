@@ -10,3 +10,5 @@ hf_cache/
 .run.pid
 .pytest_cache/
 .ipynb_checkpoints/
+.menu.conf
+.env
