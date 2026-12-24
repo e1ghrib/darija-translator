@@ -71,8 +71,8 @@ pipeline_tag: translation
 ---
 # Moroccan Darija into English/Modern Standard Arabic, {version}
 
-NLLB-200 fine-tuned with https://github.com/e1ghrib/nlp (profile `{read(out / 'trained_profile')}`). The model is in
-`nllb_finetuned/`. Deploy it with the [Google Colab notebook](https://colab.research.google.com/github/e1ghrib/nlp/blob/main/notebooks/DarijaMT_Deploy_Colab.ipynb):
+NLLB-200 fine-tuned with https://github.com/e1ghrib/darija-translator (profile `{read(out / 'trained_profile')}`). The model is in
+`nllb_finetuned/`. Deploy it with the [Google Colab notebook](https://colab.research.google.com/github/e1ghrib/darija-translator/blob/main/notebooks/DarijaMT_Deploy_Colab.ipynb):
 write `{version}` in `VERSION` (step 3).
 
 {read(out / 'results.md')}

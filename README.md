@@ -14,7 +14,7 @@ One command, with nothing to remember:
 bash menu.sh
 ```
 
-On a new machine, get the project first: `git clone https://github.com/e1ghrib/nlp.git /workspace/nlp && cd /workspace/nlp`.
+On a new machine, get the project first: `git clone https://github.com/e1ghrib/darija-translator.git /workspace/darija-translator && cd /workspace/darija-translator`.
 
 The menu asks questions, shows a summary with the equivalent command, and starts nothing long, public or hard to undo
 without a confirmation. It calls the scripts of the next section, which keep working on their own. Enter accepts the
@@ -64,18 +64,20 @@ branch before each run, the menu always runs the code that is in the folder; upd
 Each one installs the project the first time and updates the code afterwards. To train:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/train.sh | bash
+curl -fsSL https://raw.githubusercontent.com/e1ghrib/darija-translator/main/train.sh | bash
 ```
 
-- **First time:** clones the code into `/workspace/nlp`, asks for your Hugging Face token (type **Write**, see below),
+- **First time:** clones the code into `/workspace/darija-translator`, asks for your Hugging Face token (type **Write**, see below),
   installs the packages, fine-tunes NLLB-200 1.3B, evaluates every system, uploads the model to
   [elghrib/darija](https://huggingface.co/elghrib/darija) as `v1`, then starts the demo and prints a public link
   (`https://xxxx.gradio.live`). The next training is uploaded as `v2`, and so on.
 - **Next times:** pulls the changes from GitHub and restarts the demo with the model already trained (`outputs/` is
   never touched). Files edited on the instance are put in `git stash`, local commits in a backup branch.
+- **Installed before the repository was renamed:** the project stays in `/workspace/nlp`, and its trained model is kept.
+  Use that folder in the commands below.
 - **While training is running:** nothing is changed, unless you ask with `RESTART=1`.
 
-| Command (after the first run, in `/workspace/nlp`) | What it does |
+| Command (after the first run, in `/workspace/darija-translator`) | What it does |
 |---|---|
 | `bash train.sh` | update the code, then run; a model already trained is kept |
 | `RETRAIN=1 bash train.sh` | train again, for example after a change to the data or the model code |
@@ -262,7 +264,7 @@ model is not uploaded. A model uploaded by hand, without a tag, is treated as `v
 without stopping the demo:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/upload.sh | bash
+curl -fsSL https://raw.githubusercontent.com/e1ghrib/darija-translator/main/upload.sh | bash
 ```
 
 **Before destroying a Vast.ai instance**, check that the version is listed on the
@@ -273,7 +275,7 @@ deletes the local model. A *stopped* instance keeps its files, but Vast.ai still
 
 This is the only deployment method. It uses a free GPU and a model saved on Hugging Face, and trains nothing.
 
-1. Open [DarijaMT_Deploy_Colab.ipynb](https://colab.research.google.com/github/e1ghrib/nlp/blob/main/notebooks/DarijaMT_Deploy_Colab.ipynb).
+1. Open [DarijaMT_Deploy_Colab.ipynb](https://colab.research.google.com/github/e1ghrib/darija-translator/blob/main/notebooks/DarijaMT_Deploy_Colab.ipynb).
 2. *Runtime → Change runtime type → T4 GPU*, then *Run all*.
 3. Paste a Hugging Face token of type **Read** when it asks.
 
@@ -283,7 +285,7 @@ each run gives a new link.
 
 ## Evaluate on Google Colab
 
-[DarijaMT_Evaluation_Colab.ipynb](https://colab.research.google.com/github/e1ghrib/nlp/blob/main/notebooks/DarijaMT_Evaluation_Colab.ipynb)
+[DarijaMT_Evaluation_Colab.ipynb](https://colab.research.google.com/github/e1ghrib/darija-translator/blob/main/notebooks/DarijaMT_Evaluation_Colab.ipynb)
 runs the whole evaluation on the free T4 GPU, with the same token and the same steps as above. It downloads the model,
 prepares the test sentences, scores the systems chosen in step 5, then shows the tables, the chart and some translations.
 B and E are off by default: B is trained from scratch each time, and only the 2B version of Atlas-Chat fits on a T4.

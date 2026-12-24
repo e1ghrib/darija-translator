@@ -6,7 +6,7 @@ demo_env() {                     # adds the options of the demo to RUN_ENV
   if [ "$S_ENGINE" = llm ]; then RUN_ENV+=("DARIJA_MT_ENGINE=llm"); fi
 }
 
-COLAB_URL="https://colab.research.google.com/github/e1ghrib/nlp/blob/main/notebooks/DarijaMT_Deploy_Colab.ipynb"
+COLAB_URL="https://colab.research.google.com/github/e1ghrib/darija-translator/blob/main/notebooks/DarijaMT_Deploy_Colab.ipynb"
 
 deploy_on_colab() {              # nothing runs here: the notebook does the work
   title "DEPLOY ON GOOGLE COLAB"

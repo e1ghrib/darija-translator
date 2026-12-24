@@ -273,7 +273,7 @@ def test_evaluation_with_atlas_chat(project, tmp_path):
 
 # ------------------------------------------------------------------------------------------------ deployment, demo, Hugging Face
 def test_deployment_is_the_colab_notebook(project):
-    link = "https://colab.research.google.com/github/e1ghrib/nlp/blob/main/notebooks/DarijaMT_Deploy_Colab.ipynb"
+    link = "https://colab.research.google.com/github/e1ghrib/darija-translator/blob/main/notebooks/DarijaMT_Deploy_Colab.ipynb"
     project.record("train.sh", "upload.sh")
     out = project.menu(2, 7, 6, 0, 12, HF_TOKEN=TOKEN)              # main menu, then the Hugging Face menu
     assert out.count(link) == 2 and (REPO / "notebooks" / link.rsplit("/", 1)[1]).exists()
@@ -434,10 +434,63 @@ def test_remote_status_hides_a_password_in_the_address(online):
 
 
 # ------------------------------------------------------------------------------------------------ the old commands
-def test_train_sh_still_updates_and_uses_workspace(online, tmp_path):
-    """Without the menu: the code goes in WORKSPACE/nlp and is updated before the run, as before."""
+OLD_URL, NEW_URL = (f"https://github.com/e1ghrib/{name}.git" for name in ("nlp", "darija-translator"))
+
+
+def run_train_sh(online, tmp_path, script="train.sh", **env):
+    """Without the menu. The two GitHub addresses lead to the local repository."""
     fake_python(online, tmp_path)
-    env = {**online.env, "WORKSPACE": str(tmp_path / "ws"), "REPO_URL": str(tmp_path / "github.git"), "PROFILE": "quick", "HF_UPLOAD": "0"}
-    subprocess.run(["bash", "train.sh"], cwd=online.root, env=env, check=True, capture_output=True, timeout=60)
-    online.root = tmp_path / "ws" / "nlp"
+    online.git("config", "--global", f"url.{tmp_path / 'github.git'}.insteadOf", NEW_URL)
+    env = {**online.env, "WORKSPACE": str(tmp_path / "ws"), "HF_UPLOAD": "0", **env}
+    return subprocess.run(["bash", str(script)], cwd=online.root, env=env, check=True, capture_output=True, text=True, timeout=60).stdout
+
+
+def older_installation(online, tmp_path) -> Path:
+    """A machine installed when the repository was called nlp, with a trained model."""
+    old = tmp_path / "ws" / "nlp"
+    online.git("clone", "-q", str(tmp_path / "github.git"), str(old))
+    online.git("remote", "set-url", "origin", OLD_URL, cwd=old)
+    online.root = old
+    online.model()
+    (old / "outputs" / "results.md").write_text("scores")
+    return old
+
+
+def test_train_sh_still_updates_and_uses_workspace(online, tmp_path):
+    """The code goes in WORKSPACE/darija-translator and is updated before the run."""
+    run_train_sh(online, tmp_path, PROFILE="quick")
+    online.root = tmp_path / "ws" / "darija-translator"
     assert calls(online, "end")[:3] == [f"pipeline.py {s} --profile quick token=" for s in ("prepare", "train", "evaluate")]
+    assert not (tmp_path / "ws" / "nlp").exists()
+
+
+@pytest.mark.parametrize("unused_new_folder", [False, True])
+def test_train_sh_keeps_the_model_of_an_older_installation(online, tmp_path, unused_new_folder):
+    source = online.root
+    old = older_installation(online, tmp_path)
+    new = tmp_path / "ws" / "darija-translator"
+    if unused_new_folder:
+        online.git("clone", "-q", str(tmp_path / "github.git"), str(new))
+    publish(online, "news.txt", "x")
+    run_train_sh(online, tmp_path, source / "train.sh")
+    assert not [c for c in calls(online, "end") if c.startswith("pipeline.py")]            # nothing is trained again
+    assert (old / "news.txt").exists() and (old / "outputs" / "nllb_finetuned" / "config.json").exists()
+    assert online.git("config", "remote.origin.url") == NEW_URL
+    assert new.exists() == unused_new_folder and not (new / "run.log").exists()
+
+
+def test_train_sh_uses_the_new_folder_once_it_has_run_there(online, tmp_path):
+    source, old = online.root, older_installation(online, tmp_path)
+    online.root = tmp_path / "ws" / "darija-translator"
+    online.git("clone", "-q", str(tmp_path / "github.git"), str(online.root), cwd=source)
+    (online.root / "run.log").write_text("")
+    run_train_sh(online, tmp_path, source / "train.sh", PROFILE="quick")
+    assert calls(online, "end")[0].startswith("pipeline.py prepare")
+    assert not (old / "run.log").exists()
+
+
+def test_menu_updates_the_address_of_an_older_installation(online, tmp_path):
+    older_installation(online, tmp_path)
+    online.git("config", "--global", f"url.{tmp_path / 'github.git'}.insteadOf", NEW_URL)
+    assert "0 commit(s) to push, 0 commit(s) to pull" in online.menu(9, 10, 0, 12)
+    assert online.git("config", "remote.origin.url") == NEW_URL

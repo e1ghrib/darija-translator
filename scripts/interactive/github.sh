@@ -22,6 +22,7 @@ git_paths() { GIT_LITERAL_PATHSPECS=1 git "$@"; }          # a file name with * 
 
 fetch_github() {
   git remote get-url origin >/dev/null 2>&1 || { fail "this repository has no 'origin' remote."; return; }
+  update_remote .
   echo "Contacting $(remote_url) ..."
   git fetch -q origin '+refs/heads/*:refs/remotes/origin/*' || fail "GitHub could not be reached, or access was refused."
 }

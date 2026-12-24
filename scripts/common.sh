@@ -5,12 +5,22 @@
 
 set -euo pipefail
 
-REPO_URL="${REPO_URL:-https://github.com/e1ghrib/nlp.git}"
+REPO_URL="${REPO_URL:-https://github.com/e1ghrib/darija-translator.git}"
 BRANCH="${BRANCH:-main}"
 if [ -z "${WORKSPACE:-}" ]; then
   if [ -d /workspace ]; then WORKSPACE=/workspace; else WORKSPACE="$HOME"; fi
 fi
-DIR="${NLP_DIR:-$WORKSPACE/nlp}"     # NLP_DIR: set by menu.sh, which works in the folder it is started from
+
+project_dir() {                  # the folder of the project
+  local new="$WORKSPACE/darija-translator" old="$WORKSPACE/nlp"
+  if [ -n "${NLP_DIR:-}" ]; then echo "$NLP_DIR"            # set by menu.sh, which works in the folder it is started from
+  elif [ "${VAST_FETCHED:-0}" = "1" ] && [ -n "${here:-}" ]; then (cd "$here" && pwd)      # second part of a run: same folder
+  # The repository was called "nlp" before: an older installation keeps its folder, where its trained model is,
+  # unless the new folder has already been used for a run.
+  elif [ -f "$old/train.sh" ] && [ ! -e "$new/outputs" ] && [ ! -e "$new/run.log" ]; then echo "$old"
+  else echo "$new"; fi
+}
+DIR="$(project_dir)"
 LOG="$DIR/run.log"
 PID_FILE="$DIR/.run.pid"
 
@@ -35,6 +45,15 @@ stop_all() {                     # entraînement et démo : tout est dans le mê
   rm -f "$PID_FILE"
 }
 
+update_remote() {                # update_remote FOLDER: an older installation still has the previous address of the repository
+  local url
+  url="$(git -C "$1" remote get-url origin 2>/dev/null || true)"
+  case "$url" in
+    *github.com[:/]e1ghrib/nlp|*github.com[:/]e1ghrib/nlp.git)
+      git -C "$1" remote set-url origin "${url/e1ghrib\/nlp/e1ghrib/darija-translator}" ;;
+  esac
+}
+
 fetch_code() {
   if ! command -v git >/dev/null; then
     say "Installation de git"
@@ -50,7 +69,8 @@ fetch_code() {
     return
   fi
 
-  say "Recherche de mises à jour"
+  say "Recherche de mises à jour dans $DIR"
+  update_remote "$DIR"
   git -C "$DIR" fetch -q origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
   local old new
   old="$(git -C "$DIR" rev-parse HEAD)"
