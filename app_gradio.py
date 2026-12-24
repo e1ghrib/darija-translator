@@ -28,7 +28,7 @@ def main():
         rows = [[n["darija"], n["kind"], n["en"], n["msa"], n["note"]] for n in r["notes"]]
         return r["darija_arabic"], r["en"], r["msa"], rows
 
-    with gr.Blocks(title="Darija → English / MSA") as demo:
+    with gr.Blocks(title="Darija into English/Modern Standard Arabic") as demo:
         gr.Markdown(f"# Darija into English/Modern Standard Arabic\nMoroccan Darija in Arabic or Latin letters (Arabizi). "
                     f"Model: `{tr.label}`")
         inp = gr.Textbox(label="Darija", lines=3, value=EXAMPLES[0])

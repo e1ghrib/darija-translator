@@ -210,7 +210,7 @@ class Glossary:
         return out, fixed
 
     def training_pairs(self, max_lexicon: int = 60000) -> list[dict]:
-        """Short (Darija -> English / MSA) examples from the glossary, to teach the model rare words."""
+        """Short (Darija into English/Modern Standard Arabic) examples from the glossary, to teach the model rare words."""
         rows, seen = [], set()
         for e in self.index.values():
             if id(e) in seen:

@@ -69,7 +69,7 @@ license: cc-by-nc-4.0
 language: [ary, ar, en]
 pipeline_tag: translation
 ---
-# Moroccan Darija -> English / MSA, {version}
+# Moroccan Darija into English/Modern Standard Arabic, {version}
 
 NLLB-200 fine-tuned with https://github.com/e1ghrib/nlp (profile `{read(out / 'trained_profile')}`). The model is in
 `nllb_finetuned/`. Deploy this version on a GPU server with `bash deploy.sh {version}`.

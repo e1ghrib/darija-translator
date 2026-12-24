@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Darija -> English / MSA machine translation: the whole pipeline in one command.
+"""Darija into English/Modern Standard Arabic machine translation: the whole pipeline in one command.
 
     python pipeline.py all                  # prepare data, fine-tune NLLB, evaluate every system
     python pipeline.py all --profile best   # bigger model (NLLB 3.3B), needs a 48-80 GB GPU

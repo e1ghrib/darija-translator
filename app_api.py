@@ -20,7 +20,7 @@ from fastapi import FastAPI, HTTPException                         # noqa: E402
 from fastapi.responses import FileResponse                        # noqa: E402
 from pydantic import BaseModel                                    # noqa: E402
 
-app = FastAPI(title="Darija -> English / MSA translator")
+app = FastAPI(title="Darija into English/Modern Standard Arabic translator")
 _tr, _lock = None, threading.RLock()
 
 

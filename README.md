@@ -1,4 +1,4 @@
-# Darija MT: Moroccan Darija → English / MSA (NLP Project 12)
+# Darija MT: Moroccan Darija into English/Modern Standard Arabic (NLP Project 12)
 
 ADLANI Mohamed · EL GHRIB Abdelmoumen · EL ANTIR Yassine · NLP 2025-2026
 
