@@ -127,24 +127,12 @@ download the protected corpora. Press Enter without a token to train without eit
 The token is not written to the disk or to the log: the script asks again when it needs it. It does not ask when the model
 is already uploaded and no training is requested.
 
-## What changed from v1, and why
-
-| Problem in v1 | v2 |
-|---|---|
-| Trained on 8K DODa-10K sentences only | up to 400K–1.2M cleaned pairs depending on the profile, from the open sources listed below, with test-set leakage removed |
-| NLLB 600M | NLLB-200 1.3B by default (3.3B with `PROFILE=best`); same base as Terjman-Ultra, the best open Darija NLLB model |
-| Latin-script input went through a rule-based transliterator first | the model is trained directly on both scripts, so Arabizi errors no longer cascade |
-| Words with no English / Arabic equivalent were dropped or copied as is | cultural glossary + 62K-word DODa lexicon: taught to the model in training, words left untranslated are repaired, and the app shows a "word notes" table with explanations |
-| Gradio only | Gradio share link, or a FastAPI page + free Cloudflare tunnel when gradio.live is unavailable |
-
 ## Data
 
 The first six rows of the table are stored in [`data/corpora/`](data/corpora/README.md) (40 MB), so training works
 without downloading any dataset from Hugging Face (`DMT_DATA=hub` downloads the originals instead). The others are
 downloaded when reachable, otherwise skipped. The **NLLB model** still comes from Hugging Face on the first run (2.5 GB
 for 600M, 5.5 GB for 1.3B: too large for GitHub) and is then kept in `/workspace/hf_cache`.
-
-M-A-D/DarijaBridge was removed: its rows are FLORES sentences, most without a translation, and FLORES+ is a test set.
 
 | Source | Size used | Licence | Role |
 |---|---|---|---|
