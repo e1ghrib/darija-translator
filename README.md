@@ -47,7 +47,7 @@ It asks a few questions: the training profile, the upload, the gated datasets, A
 token. Press Enter to accept the answer in brackets. It then shows a summary, and nothing starts before you confirm.
 
 The training installs the packages, fine-tunes NLLB-200 1.3B, evaluates every system, and uploads the model to
-[elghrib/darija](https://huggingface.co/elghrib/darija) as `v1`. The next training is uploaded as `v2`, and so on.
+[elghrib/darija-translator](https://huggingface.co/elghrib/darija-translator) as `v1`. The next training is uploaded as `v2`, and so on.
 
 - **It uses the code of the folder as it is** and never updates it: that is what `git pull` in step 1 is for. Do not pull while a
   training is running, because its next steps would start with the new code.
@@ -80,7 +80,7 @@ nothing is asked, and the default answers are used for what is not given.
 | `DMT_DATA=hub` | downloads the original corpora instead of reading `data/corpora/` | |
 | `PIPELINE_ARGS=--no-synthetic` | leaves out the synthetic DODa-500K sentences | |
 | `MADAR_DIR=/path` | adds the MADAR corpus (path without spaces) | |
-| `HF_REPO=user/name` | upload to another repository than `elghrib/darija` | |
+| `HF_REPO=user/name` | upload to another repository than `elghrib/darija-translator` | |
 | `HF_TOKEN=...` | set beforehand, avoids the question (for scripts without a terminal); also adds the gated Terjman-v2 and Multilingual 22K training data, and evaluates on the gated FLORES+ and TerjamaBench test sets | |
 
 The columns of the gated datasets are not documented, so `data.py` recognises them by name: check the
@@ -127,7 +127,7 @@ B and E are off by default: B is trained from scratch each time, and only the 2B
 
 ## Model versions on Hugging Face
 
-Each finished training is uploaded to [elghrib/darija](https://huggingface.co/elghrib/darija) (created as a private
+Each finished training is uploaded to [elghrib/darija-translator](https://huggingface.co/elghrib/darija-translator) (created as a private
 repository if it does not exist) with its own tag: `v1`, `v2`, `v3`... A version contains the model, the glossary, the
 predictions and the scores. The training data is never uploaded, because it can contain protected corpora. The `quick` test
 model is not uploaded. A model uploaded by hand, without a tag, is treated as `v1`.
@@ -139,7 +139,7 @@ bash upload.sh
 ```
 
 **Before destroying a Vast.ai instance**, check that the version is listed on the
-[Hugging Face page](https://huggingface.co/elghrib/darija/tree/main) (branch menu, then *Tags*): destroying the instance
+[Hugging Face page](https://huggingface.co/elghrib/darija-translator/tree/main) (branch menu, then *Tags*): destroying the instance
 deletes the local model. A *stopped* instance keeps its files, but Vast.ai still charges for the disk.
 
 ## Data

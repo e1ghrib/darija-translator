@@ -96,7 +96,7 @@ summary() {
   say "Summary"
   echo "Profile:         $PROFILE"
   if [ "$HF_UPLOAD" = 0 ]; then echo "Upload:          No"
-  else echo "Upload:          https://huggingface.co/${HF_REPO:-elghrib/darija}, as the next version"; fi
+  else echo "Upload:          https://huggingface.co/${HF_REPO:-elghrib/darija-translator}, as the next version"; fi
   echo "Atlas-Chat-9B:   $(yes_no "$LLM")"
   if [ "$PROFILE" = quick ]; then echo "Datasets:        tiny sample"
   else

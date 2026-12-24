@@ -5,7 +5,7 @@
     python scripts/model_versions.py pull [v2]     # put a version (default: the newest) in outputs/
     python scripts/model_versions.py list
 
-Reads HF_TOKEN and HF_REPO (default: elghrib/darija) from the environment. Normally called by train.sh, upload.sh and the Colab notebook.
+Reads HF_TOKEN and HF_REPO (default: elghrib/darija-translator) from the environment. Normally called by train.sh, upload.sh and the Colab notebook.
 """
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ def tidy(folder: Path):
 
 
 def repo_id(api) -> str:
-    name = os.environ.get("HF_REPO") or "elghrib/darija"
+    name = os.environ.get("HF_REPO") or "elghrib/darija-translator"
     return name if "/" in name else f"{api.whoami()['name']}/{name}"
 
 

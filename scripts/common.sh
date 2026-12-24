@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shared by train.sh and upload.sh: asks for the Hugging Face token, starts the run. Works on the code of this
 # folder and never changes it. Not meant to be run directly. Options (put them before "bash"):
-#   HF_TOKEN=...  HF_REPO=elghrib/darija  and those of scripts/run_steps.sh
+#   HF_TOKEN=...  HF_REPO=elghrib/darija-translator  and those of scripts/run_steps.sh
 
 set -euo pipefail
 
@@ -44,7 +44,7 @@ check_token() {                  # check_token write|read. Sets HF_REPO. Codes: 
   user="$(printf '%s' "$me" | json 'd["name"]')"
   [ -n "$user" ] || return 1
   role="$(printf '%s' "$me" | json 'd["auth"]["accessToken"]["role"]')"
-  name="${HF_REPO:-elghrib/darija}"
+  name="${HF_REPO:-elghrib/darija-translator}"
   case "$name" in */*) ;; *) name="$user/$name" ;; esac
   export HF_REPO="$name"
   [ "$1" = write ] || return 0

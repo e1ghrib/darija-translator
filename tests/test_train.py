@@ -180,8 +180,8 @@ def test_summary_says_what_happens_to_the_model_that_is_here(project):
     options = dict(PROFILE="fast", HF_UPLOAD="0", GATED="0", LLM="0", DMT_DATA="local")
     project.model()
     assert "moved to outputs-<date>/ first" in project.terminal("n", **options)
-    (project.root / "outputs" / "hub_version").write_text("elghrib/darija v1\n")
-    assert "it is on Hugging Face (elghrib/darija v1)" in project.terminal("n", **options)
+    (project.root / "outputs" / "hub_version").write_text("elghrib/darija-translator v1\n")
+    assert "it is on Hugging Face (elghrib/darija-translator v1)" in project.terminal("n", **options)
     assert not project.started and (project.root / "outputs" / "nllb_finetuned").exists()
 
 
@@ -203,7 +203,7 @@ def test_bad_variables_start_nothing(project, env):
     assert r.returncode != 0 and "ERROR" in r.stderr and not project.started
 
 
-@pytest.mark.parametrize("profile, hub_version, copies", [("standard", "", 1), ("standard", "elghrib/darija v1", 0), ("quick", "", 0)])
+@pytest.mark.parametrize("profile, hub_version, copies", [("standard", "", 1), ("standard", "elghrib/darija-translator v1", 0), ("quick", "", 0)])
 def test_always_trains_and_loses_no_model(project, profile, hub_version, copies):
     project.model(profile, hub_version)
     (project.root / "outputs" / "results.md").write_text("old scores")
