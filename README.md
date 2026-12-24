@@ -11,7 +11,7 @@ equivalent (tagine, hchouma, tbarkellah, l7anout...).
 | Step | Where | What you do |
 |---|---|---|
 | [1. Get the project](#1-get-the-project) | GPU machine (Vast.ai) | `git clone` the first time, `git pull` the next times |
-| [2. Train](#2-train) | same machine | `bash train.sh`, or `bash menu.sh` to be guided |
+| [2. Train](#2-train) | same machine | `bash train.sh`, then answer its questions |
 | [3. Deploy](#3-deploy-on-google-colab) | Google Colab | open the notebook, *Run all*, share the link |
 | [4. Evaluate](#4-evaluate-on-google-colab) (optional) | Google Colab | open the notebook, *Run all* |
 
@@ -37,13 +37,14 @@ Run every command of step 2 in this folder.
 
 ## 2. Train
 
-Have a Hugging Face token of type **Write** ready ([how to get one](#hugging-face-token)). Then choose **one** of these two
-commands. Both run the same training:
+Have a Hugging Face token of type **Write** ready ([how to get one](#hugging-face-token)), then run:
 
-| Command | Choose it when |
-|---|---|
-| `bash train.sh` | you want the standard training: it only asks for the token |
-| `bash menu.sh` | you want to be guided: choose `1`, answer the questions, confirm |
+```bash
+bash train.sh
+```
+
+It asks a few questions: the training profile, the upload, the gated datasets, Atlas-Chat-9B, the other datasets, and the
+token. Press Enter to accept the answer in brackets. It then shows a summary, and nothing starts before you confirm.
 
 The training installs the packages, fine-tunes NLLB-200 1.3B, evaluates every system, and uploads the model to
 [elghrib/darija](https://huggingface.co/elghrib/darija) as `v1`. The next training is uploaded as `v2`, and so on.
@@ -52,18 +53,20 @@ The training installs the packages, fine-tunes NLLB-200 1.3B, evaluates every sy
   training is running, because its next steps would start with the new code.
 - **It always trains.** A model that was never uploaded is first moved to `outputs-<date>/`. One that is already on Hugging
   Face, or a `quick` test model, is replaced. Delete the `outputs-<date>/` folders you no longer need: each one takes several GB.
-- **If a run is already in progress**, it changes nothing and tells you so.
+- **It runs in the background** and continues if you close the terminal. If a run is already in progress, it changes nothing
+  and tells you so.
 
 | Command | What it does |
 |---|---|
-| `bash train.sh` | train, evaluate, upload |
+| `bash train.sh` | ask the questions, then train, evaluate and upload |
 | `bash train.sh logs` | follow the run |
 | `bash train.sh stop` | stop the run |
 | `bash upload.sh` | upload the model already trained, only needed if the upload of `train.sh` failed |
 
 ### Training options
 
-The menu asks for the main ones. With `train.sh`, put them before `bash`, for example `PROFILE=quick bash train.sh`:
+Each question can also be answered before the command, and is then skipped: `PROFILE=quick bash train.sh`. Without a terminal
+nothing is asked, and the default answers are used for what is not given.
 
 | Command | What changes | GPU / time (approx.) |
 |---|---|---|
@@ -71,10 +74,12 @@ The menu asks for the main ones. With `train.sh`, put them before `bash`, for ex
 | `PROFILE=fast` | NLLB-200 distilled 600M, 400K examples, 2 epochs | 16 GB, ~1 h |
 | *(default)* `PROFILE=standard` | NLLB-200 1.3B, 800K examples, 2 epochs | 24 GB, ~3-5 h |
 | `PROFILE=best` | NLLB-200 3.3B, 1.2M examples, Adafactor + gradient checkpointing | 48-80 GB, ~8-12 h |
+| `HF_UPLOAD=0` | does not upload the model | |
 | `LLM=1` | also evaluates Atlas-Chat-9B (Darija LLM) as system E | +20 GB, +20 min |
 | `GATED=0` | keeps the token for the upload only: the gated datasets are not used | |
 | `DMT_DATA=hub` | downloads the original corpora instead of reading `data/corpora/` | |
-| `HF_UPLOAD=0` | do not ask for a token, do not upload the model | |
+| `PIPELINE_ARGS=--no-synthetic` | leaves out the synthetic DODa-500K sentences | |
+| `MADAR_DIR=/path` | adds the MADAR corpus (path without spaces) | |
 | `HF_REPO=user/name` | upload to another repository than `elghrib/darija` | |
 | `HF_TOKEN=...` | set beforehand, avoids the question (for scripts without a terminal); also adds the gated Terjman-v2 and Multilingual 22K training data, and evaluates on the gated FLORES+ and TerjamaBench test sets | |
 
@@ -84,7 +89,7 @@ Times are estimates for an A100/RTX 4090 class GPU. Give the instance at least 8
 
 ### Hugging Face token
 
-`train.sh` asks for it when it starts and checks it before the training. It is used to upload the trained model and to
+`train.sh` asks for it and checks it before the training. It is used to upload the trained model and to
 download the protected corpora. Press Enter without a token to train without either.
 
 **Never put the token in a file of this repository, in a commit or in a chat.** Paste it only in the Vast.ai terminal.
@@ -97,7 +102,7 @@ download the protected corpora. Press Enter without a token to train without eit
      [atlasia synthetic](https://huggingface.co/datasets/atlasia/Synthetic-Data-English-Darija) (small);
    - evaluation: [FLORES+](https://huggingface.co/datasets/openlanguagedata/flores_plus),
      [TerjamaBench](https://huggingface.co/datasets/atlasia/TerjamaBench).
-3. Paste the token when `train.sh` or the menu asks, and press Enter. Nothing is displayed while pasting, which is normal.
+3. Paste the token when `train.sh` asks, and press Enter. Nothing is displayed while pasting, which is normal.
 
 The token is not written to the disk or to the log: the script asks again at each training.
 
@@ -136,44 +141,6 @@ bash upload.sh
 **Before destroying a Vast.ai instance**, check that the version is listed on the
 [Hugging Face page](https://huggingface.co/elghrib/darija/tree/main) (branch menu, then *Tags*): destroying the instance
 deletes the local model. A *stopped* instance keeps its files, but Vast.ai still charges for the disk.
-
-## The menu in detail
-
-`bash menu.sh`, in the project folder.
-
-The menu asks questions, shows a summary with the equivalent command, and starts nothing long, public or hard to undo
-without a confirmation. It calls the same scripts as the commands of step 2. Enter accepts the
-answer in brackets, `0` goes back, and a run continues in the background if you close the menu or the terminal.
-
-| Option | What you can do there |
-|---|---|
-| 1. Train Model | choose the profile (quick, fast, standard, best), then upload, gated datasets, Atlas-Chat-9B, datasets |
-| 2. Deploy on Google Colab | link of the notebook and the steps to follow; the demo runs on Colab, not on this machine |
-| 3. Upload Trained Model | send the model of this machine to Hugging Face as the next version |
-| 4. Evaluate Models | systems A, B, C, D, D+, F, with or without E, or only some; leaderboard, Arabic / Latin script and English / MSA comparisons, plots, CSV files |
-| 5. Model Configuration | default profile; the model on this machine |
-| 6. Dataset Configuration | local copies or Hugging Face originals, gated datasets, MADAR, synthetic data; prepare and clean now |
-| 7. Hugging Face Configuration | token, authentication check, destination repository, upload, versions, deployment |
-| 8. GitHub Repository Management | status, modifications, backup, commit, push, history, branches, remote status, stash |
-| 9. Logs and Results | follow or stop the run, errors, scores, GPU and disk |
-
-**Examples**
-
-- *Train and upload:* `1`, then `3` (standard), answer the questions, paste the token when asked, check the summary, `y`.
-- *Deploy version 2:* `2` shows the link of the Colab notebook; write `v2` in `VERSION` (step 3), then *Run all*.
-- *Score only the fine-tuned model again:* `4`, `3`, `D D+`, `y`. Then `4` shows the leaderboard.
-- *Save your work on GitHub:* `8`, `2` to look at the changes, `4` to commit, `5` to push.
-
-**Models and versions.** A model that was never uploaded is kept in `outputs-<date>/` when a new training replaces it.
-Uploaded versions are never replaced: each upload is a new one (see "Model versions on Hugging Face").
-
-**Hugging Face token.** It is typed without being displayed, kept in memory until the menu closes, and given only to the
-commands that need it. The other choices are saved in `.menu.conf`, which git ignores.
-
-**GitHub.** The menu never force-pushes and refuses to commit or push access tokens, model files, `outputs/`, files over
-50 MB, and datasets outside `data/corpora/`. It does not update the code: run `git pull` before opening it (step 1).
-
-**Scripts without a terminal** can use `bash menu.sh status` and `bash menu.sh results`, and `train.sh` or `upload.sh` to train or upload.
 
 ## Data
 
@@ -257,8 +224,8 @@ These are on different test sets and directions, so treat them as orders of magn
 
 | File | What it is |
 |---|---|
-| `train.sh`, `upload.sh` | train, and upload again after a failed upload: see step 2 |
-| `menu.sh`, `scripts/interactive/` | the interactive menu, one file per section |
+| `train.sh` | asks the questions and trains: see step 2 |
+| `upload.sh` | uploads again after a failed upload |
 | `scripts/common.sh` | what they share: ask for the token, start the run |
 | `scripts/run_steps.sh` | the steps: install, prepare, train, evaluate, upload |
 | `pipeline.py` | `prepare`, `train`, `evaluate`, or `all`; `--help` for options |

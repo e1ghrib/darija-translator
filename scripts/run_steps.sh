@@ -3,7 +3,7 @@
 # A trained model that was never uploaded is moved to outputs-<date>/ before the new one takes its place.
 #   PROFILE=quick|fast|standard|best   LLM=1   MADAR_DIR=/path
 #   HF_TOKEN=...  HF_REPO=user/name  HF_UPLOAD=0   upload of the trained model (scripts/model_versions.py)
-#   STEPS="prepare evaluate"           run only these pipeline steps: no upload (used by menu.sh)
+#   STEPS="prepare evaluate"           run only these pipeline steps: no upload. "evaluate" alone scores the model again
 #   GATED=0                            prepare the data without the token, so without the gated datasets
 #   PIPELINE_ARGS="--no-seq2seq"       extra options for pipeline.py
 set -euo pipefail
