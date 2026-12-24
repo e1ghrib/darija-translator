@@ -290,6 +290,10 @@ curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/deploy.sh | bash -
 It downloads the model, skips the training and starts the demo; `bash /workspace/nlp/deploy.sh link` shows the public link.
 A local model that was never uploaded is kept in `outputs-<date>/`.
 
+**Deploy on Google Colab** (free GPU, no training): open
+[DarijaMT_Deploy_Colab.ipynb](https://colab.research.google.com/github/e1ghrib/nlp/blob/main/notebooks/DarijaMT_Deploy_Colab.ipynb),
+choose a T4 GPU, then *Run all*. It asks for a **Read** token, downloads the model, tests it and opens the demo with a public link.
+
 **Before destroying a Vast.ai instance**, check that the version is listed on the
 [Hugging Face page](https://huggingface.co/elghrib/darija/tree/main) (branch menu, then *Tags*): destroying the instance
 deletes the local model. A *stopped* instance keeps its files, but Vast.ai still charges for the disk.
