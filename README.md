@@ -22,72 +22,68 @@ answer in brackets, `0` goes back, and a run continues in the background if you 
 
 | Option | What you can do there |
 |---|---|
-| 1. Train Model | choose the profile (quick, fast, standard, best), then retrain, upload, gated datasets, Atlas-Chat-9B, datasets |
+| 1. Train Model | choose the profile (quick, fast, standard, best), then upload, gated datasets, Atlas-Chat-9B, datasets |
 | 2. Deploy on Google Colab | link of the notebook and the steps to follow; the demo runs on Colab, not on this machine |
 | 3. Upload Trained Model | send the model of this machine to Hugging Face as the next version |
 | 4. Evaluate Models | systems A, B, C, D, D+, F, with or without E, or only some; leaderboard, Arabic / Latin script and English / MSA comparisons, plots, CSV files |
-| 5. Model Configuration | default profile, demo engine and beam size; the model on this machine |
+| 5. Model Configuration | default profile; the model on this machine |
 | 6. Dataset Configuration | local copies or Hugging Face originals, gated datasets, MADAR, synthetic data; prepare and clean now |
 | 7. Hugging Face Configuration | token, authentication check, destination repository, upload, versions, deployment |
-| 8. Demo Management | demo of the model on this machine (the one `train.sh` starts): start, status, public link, stop, log |
-| 9. GitHub Repository Management | status, pull, modifications, backup, commit, push, history, branches, remote status, stash |
-| 10. Logs and Results | follow the run, errors, demo logs, scores, GPU and disk |
-| 11. Update Project | install the changes of GitHub, and the Python packages if you want |
+| 8. GitHub Repository Management | status, modifications, backup, commit, push, history, branches, remote status, stash |
+| 9. Logs and Results | follow or stop the run, errors, scores, GPU and disk |
 
 **Examples**
 
 - *Train and upload:* `1`, then `3` (standard), answer the questions, paste the token when asked, check the summary, `y`.
 - *Deploy version 2:* `2` shows the link of the Colab notebook; write `v2` in `VERSION` (step 3), then *Run all*.
 - *Score only the fine-tuned model again:* `4`, `3`, `D D+`, `y`. Then `4` shows the leaderboard.
-- *Save your work on GitHub:* `9`, `3` to look at the changes, `5` to commit, `6` to push.
+- *Save your work on GitHub:* `8`, `2` to look at the changes, `4` to commit, `5` to push.
 
-**Models and versions.** Before a new training replaces a model, the menu proposes to keep it in `outputs-<date>/`.
+**Models and versions.** A model that was never uploaded is kept in `outputs-<date>/` when a new training replaces it.
 Uploaded versions are never replaced: each upload is a new one (see "Model versions on Hugging Face").
 
 **Hugging Face token.** It is typed without being displayed, kept in memory until the menu closes, and given only to the
 commands that need it. The other choices are saved in `.menu.conf`, which git ignores.
 
-**GitHub.** The menu never force-pushes and never overwrites a modified file: when the same file changed here and on GitHub,
-it asks before putting your version aside with `git stash`. It refuses to commit or push access tokens, model files,
-`outputs/`, files over 50 MB, and datasets outside `data/corpora/`. Unlike `bash train.sh`, which installs the `main`
-branch before each run, the menu always runs the code that is in the folder; updating is a separate choice (11).
+**GitHub.** The menu never force-pushes and refuses to commit or push access tokens, model files, `outputs/`, files over
+50 MB, and datasets outside `data/corpora/`. It does not update the code: run `git pull` yourself before opening it.
 
 **Scripts without a terminal** can use `bash menu.sh status` and `bash menu.sh results`, and the commands below to train or upload.
 
-## Quick start on Vast.ai (copy and paste)
+## Quick start on Vast.ai
 
-| File | What it does |
-|---|---|
-| `train.sh` | trains the model, evaluates it, uploads it to Hugging Face, starts the demo |
-| `upload.sh` | uploads the model already trained on this machine (only needed if the upload of `train.sh` failed) |
-
-Each one installs the project the first time and updates the code afterwards. To train:
+Once, on a new machine:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/e1ghrib/darija-translator/main/train.sh | bash
+git clone https://github.com/e1ghrib/darija-translator.git /workspace/darija-translator
 ```
 
-- **First time:** clones the code into `/workspace/darija-translator`, asks for your Hugging Face token (type **Write**, see below),
-  installs the packages, fine-tunes NLLB-200 1.3B, evaluates every system, uploads the model to
-  [elghrib/darija](https://huggingface.co/elghrib/darija) as `v1`, then starts the demo and prints a public link
-  (`https://xxxx.gradio.live`). The next training is uploaded as `v2`, and so on.
-- **Next times:** pulls the changes from GitHub and restarts the demo with the model already trained (`outputs/` is
-  never touched). Files edited on the instance are put in `git stash`, local commits in a backup branch.
-- **Installed before the repository was renamed:** the project stays in `/workspace/nlp`, and its trained model is kept.
-  Use that folder in the commands below.
-- **While training is running:** nothing is changed, unless you ask with `RESTART=1`.
+Then, for each training:
 
-| Command (after the first run, in `/workspace/darija-translator`) | What it does |
+```bash
+cd /workspace/darija-translator
+git pull
+bash train.sh
+```
+
+`train.sh` asks for your Hugging Face token (type **Write**, see below), installs the packages, fine-tunes NLLB-200 1.3B,
+evaluates every system, and uploads the model to [elghrib/darija](https://huggingface.co/elghrib/darija) as `v1`. The next
+training is uploaded as `v2`, and so on. To try the model, see "Deploy on Google Colab" below.
+
+- **It uses the code of the folder as it is** and never updates it: that is what `git pull` is for. Do not pull while a
+  training is running, because its next steps would start with the new code.
+- **It always trains.** A model that was never uploaded is first moved to `outputs-<date>/`. One that is already on Hugging
+  Face, or a `quick` test model, is replaced. Delete the `outputs-<date>/` folders you no longer need: each one takes several GB.
+- **If a run is already in progress**, it changes nothing and tells you so.
+
+| Command | What it does |
 |---|---|
-| `bash train.sh` | update the code, then run; a model already trained is kept |
-| `RETRAIN=1 bash train.sh` | train again, for example after a change to the data or the model code |
-| `bash upload.sh` | upload the model already trained, without training again |
+| `bash train.sh` | train, evaluate, upload |
 | `bash train.sh logs` | follow the run |
-| `bash train.sh link` | show the public demo link |
-| `bash train.sh stop` | stop training and demo |
-| `bash train.sh update` | update the code only |
+| `bash train.sh stop` | stop the run |
+| `bash upload.sh` | upload the model already trained, only needed if the upload of `train.sh` failed |
 
-Variants (put them before `bash`, for example `curl ... | PROFILE=quick bash`):
+Variants (put them before `bash`, for example `PROFILE=quick bash train.sh`):
 
 | Command | What changes | GPU / time (approx.) |
 |---|---|---|
@@ -98,7 +94,6 @@ Variants (put them before `bash`, for example `curl ... | PROFILE=quick bash`):
 | `LLM=1` | also evaluates Atlas-Chat-9B (Darija LLM) as system E | +20 GB, +20 min |
 | `GATED=0` | keeps the token for the upload only: the gated datasets are not used | |
 | `DMT_DATA=hub` | downloads the original corpora instead of reading `data/corpora/` | |
-| `SKIP_TRAIN=1` | only restart the demo with the model already trained | |
 | `HF_UPLOAD=0` | do not ask for a token, do not upload the model | |
 | `HF_REPO=user/name` | upload to another repository than `elghrib/darija` | |
 | `HF_TOKEN=...` | set beforehand, avoids the question (for scripts without a terminal); also adds the gated Terjman-v2 and Multilingual 22K training data, and evaluates on the gated FLORES+ and TerjamaBench test sets | |
@@ -122,11 +117,10 @@ download the protected corpora. Press Enter without a token to train without eit
      [atlasia synthetic](https://huggingface.co/datasets/atlasia/Synthetic-Data-English-Darija) (small);
    - evaluation: [FLORES+](https://huggingface.co/datasets/openlanguagedata/flores_plus),
      [TerjamaBench](https://huggingface.co/datasets/atlasia/TerjamaBench).
-3. Run the command of the quick start, paste the token when asked, and press Enter. Nothing is displayed while pasting,
+3. Run `bash train.sh`, paste the token when asked, and press Enter. Nothing is displayed while pasting,
    which is normal.
 
-The token is not written to the disk or to the log: the script asks again when it needs it. It does not ask when the model
-is already uploaded and no training is requested.
+The token is not written to the disk or to the log: the script asks again at each training.
 
 ## Data
 
@@ -212,8 +206,8 @@ These are on different test sets and directions, so treat them as orders of magn
 |---|---|
 | `train.sh`, `upload.sh` | the two commands, see the quick start |
 | `menu.sh`, `scripts/interactive/` | the interactive menu, one file per section |
-| `scripts/common.sh` | what they share: get or update the code, ask for the token, start the run |
-| `scripts/run_steps.sh` | the steps: install, train, evaluate, upload, demo |
+| `scripts/common.sh` | what they share: ask for the token, start the run |
+| `scripts/run_steps.sh` | the steps: install, prepare, train, evaluate, upload |
 | `pipeline.py` | `prepare`, `train`, `evaluate`, or `all`; `--help` for options |
 | `darija_mt/data.py` | dataset loaders, cleaning, leakage filter, split |
 | `darija_mt/text.py` | normalization, script detection, Arabizi → Arabic transliteration |
@@ -224,34 +218,13 @@ These are on different test sets and directions, so treat them as orders of magn
 | `darija_mt/combine.py` | system F (memory + vote + glossary) |
 | `darija_mt/evaluate.py` | chrF++ / BLEU, result tables and plot |
 | `darija_mt/translator.py` | the translator used by the demo |
-| `app_gradio.py` | the demo |
 | `scripts/model_versions.py` | uploads / downloads the versions of the model |
 | `scripts/show_results.py` | shows the scores of `outputs/results.csv` in the terminal |
 | `scripts/export_corpora.py` | rebuilds `data/corpora/` from the original sources |
-| `scripts/start_demo.sh` | starts the demo with a public link |
-| `notebooks/DarijaMT_Deploy_Colab.ipynb` | deploys the demo on Google Colab with a model saved on Hugging Face |
+| `notebooks/DarijaMT_Deploy_Colab.ipynb` | the demo: deploys it on Google Colab with a model saved on Hugging Face |
 | `notebooks/DarijaMT_Evaluation_Colab.ipynb` | runs the whole evaluation on Google Colab with a model saved on Hugging Face |
 | `notebooks/DarijaMT.ipynb` | the pipeline step by step, with tables and error analysis, for the presentation |
 | `tests/` | unit tests: `python -m pytest -q` |
-
-## Demo
-
-```bash
-bash scripts/start_demo.sh   # https://xxxx.gradio.live
-```
-
-If Gradio cannot create the public link, the demo still runs on port 7860 of the machine.
-
-This command starts the demo on the current machine, as `train.sh` does at the end of a training, and it stops with that
-machine. To deploy the demo, use Google Colab: see "Deploy on Google Colab" below.
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `DARIJA_MT_MODEL` | `outputs/nllb_finetuned`, else base NLLB 600M | local folder or Hub repo |
-| `DARIJA_MT_ENGINE` | `nllb` | `llm` to serve Atlas-Chat instead (`DARIJA_MT_LLM` picks the model) |
-| `DARIJA_MT_BEAMS` | 5 | beam size |
-| `HF_TOKEN` | none | gated datasets / private model |
-| `HOST`, `PORT` | 0.0.0.0, 7860 | |
 
 ## Model versions on Hugging Face
 
@@ -260,11 +233,10 @@ repository if it does not exist) with its own tag: `v1`, `v2`, `v3`... A version
 predictions and the scores. The training data is never uploaded, because it can contain protected corpora. The `quick` test
 model is not uploaded. A model uploaded by hand, without a tag, is treated as `v1`.
 
-**A model is already trained but not uploaded** (also after a failed upload). This uploads it without training again and
-without stopping the demo:
+**A model is already trained but not uploaded** (also after a failed upload). This uploads it without training again:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/e1ghrib/darija-translator/main/upload.sh | bash
+bash upload.sh
 ```
 
 **Before destroying a Vast.ai instance**, check that the version is listed on the

@@ -28,7 +28,6 @@ run_evaluation() {               # run_evaluation SYSTEMS [1 = with Atlas-Chat]
   [[ "$systems" == *B_* ]] && echo "System B is trained from scratch each time, which takes a while."
   [ "$llm" = 1 ] && echo "Atlas-Chat-9B needs ~20 GB of GPU memory and a ~20 GB download the first time."
   command -v nvidia-smi >/dev/null || warn "no NVIDIA GPU detected: this will be extremely slow."
-  [ -z "$(demo_pids)" ] || echo "The demo is stopped to free the GPU. Start it again afterwards in 'Demo Management'."
   show_command "STEPS=\"$steps\"" bash scripts/run_steps.sh
   confirm "Start the evaluation?" || { echo "Cancelled."; return; }
   start_steps "$steps"

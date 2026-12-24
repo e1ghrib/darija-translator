@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Install, prepare data, fine-tune, evaluate, upload the model to Hugging Face, then start the demo. Normally started by train.sh,
-# which also downloads / updates the code. A model that is already trained is kept unless RETRAIN=1 or another PROFILE is asked.
-#   PROFILE=quick|fast|standard|best   LLM=1   RETRAIN=1   SKIP_TRAIN=1   MADAR_DIR=/path
+# Install, prepare data, fine-tune, evaluate, then upload the model to Hugging Face. Normally started by train.sh.
+# A trained model that was never uploaded is moved to outputs-<date>/ before the new one takes its place.
+#   PROFILE=quick|fast|standard|best   LLM=1   MADAR_DIR=/path
 #   HF_TOKEN=...  HF_REPO=user/name  HF_UPLOAD=0   upload of the trained model (scripts/model_versions.py)
-#   STEPS="prepare evaluate"           run only these pipeline steps: no upload, no demo (used by menu.sh)
+#   STEPS="prepare evaluate"           run only these pipeline steps: no upload (used by menu.sh)
 #   GATED=0                            prepare the data without the token, so without the gated datasets
 #   PIPELINE_ARGS="--no-seq2seq"       extra options for pipeline.py
 set -euo pipefail
@@ -20,30 +20,27 @@ echo "== install"
 python -m pip install -q -r requirements.txt
 python -c "import torch; print('GPU:', torch.cuda.is_available(), torch.cuda.get_device_name(0) if torch.cuda.is_available() else '')"
 
-done_profile="$(cat "$MARK" 2>/dev/null || true)"
-steps="prepare train evaluate"
-if [ "${SKIP_TRAIN:-0}" = "1" ]; then
-  steps=""
-elif [ "${RETRAIN:-0}" != "1" ] && [ -f "$MODEL/config.json" ] && [ -n "$done_profile" ]; then
-  # No PROFILE given: keep whatever was trained, except the "quick" smoke test.
-  wanted="${PROFILE:-$done_profile}"
-  [ -z "${PROFILE:-}" ] && [ "$done_profile" = "quick" ] && wanted=standard
-  if [ "$wanted" = "$done_profile" ]; then
-    PROFILE="$done_profile"
-    echo "== model '$done_profile' already trained: kept (RETRAIN=1 to train again)"
-    steps=""
-    [ -f outputs/results.md ] || steps="evaluate"
-  fi
-fi
-PROFILE="${PROFILE:-${STEPS:+$done_profile}}"; PROFILE="${PROFILE:-standard}"
-steps="${STEPS:-$steps}"
+keep_model() {                   # a "quick" test model is not worth keeping, an uploaded one is on Hugging Face
+  local kept f
+  if [ ! -f "$MODEL/config.json" ] || [ -s outputs/hub_version ] || [ "$(cat "$MARK" 2>/dev/null)" = "quick" ]; then return 0; fi
+  kept="outputs-$(date +%Y%m%d-%H%M%S)"
+  mkdir "$kept"
+  for f in "$MODEL" "$MARK" outputs/results.* outputs/leaderboard.json outputs/predictions; do
+    if [ -e "$f" ]; then mv "$f" "$kept/"; fi
+  done
+  echo "== the previous model was never uploaded: kept in $kept/"
+}
+
+# An evaluation alone uses the profile of the model that is here.
+PROFILE="${PROFILE:-${STEPS:+$(cat "$MARK" 2>/dev/null || true)}}"; PROFILE="${PROFILE:-standard}"
+steps="${STEPS:-prepare train evaluate}"
 
 EXTRA="${PIPELINE_ARGS:-}"
 [ "${LLM:-0}" = "1" ] && EXTRA="$EXTRA --llm"
 [ -n "${MADAR_DIR:-}" ] && EXTRA="$EXTRA --madar-dir $MADAR_DIR"
 for step in $steps; do
   echo "== $step (profile $PROFILE)"
-  [ "$step" = "train" ] && rm -f "$MARK" outputs/results.md outputs/hub_version
+  if [ "$step" = "train" ]; then keep_model; rm -f "$MARK" outputs/results.md outputs/hub_version; fi
   # shellcheck disable=SC2086
   if [ "$step" = "evaluate" ]; then            # hours of training are not lost because of the scores
     python pipeline.py "$step" --profile "$PROFILE" $EXTRA || echo "== WARNING: the evaluation failed, see above"
@@ -57,12 +54,8 @@ done
 [ -f outputs/results.md ] && { echo "== results"; cat outputs/results.md; }
 if [ -n "${STEPS:-}" ]; then echo "== finished: $STEPS"; exit 0; fi
 
-if [ "${HF_UPLOAD:-1}" != "0" ] && [ -n "${HF_TOKEN:-}" ] && [ "${SKIP_TRAIN:-0}" != "1" ]; then
+if [ "${HF_UPLOAD:-1}" != "0" ] && [ -n "${HF_TOKEN:-}" ]; then
   echo "== upload to Hugging Face"
   python scripts/model_versions.py push || echo "== WARNING: upload failed, the model is still in outputs/. Retry: bash upload.sh"
 fi
-# The public demo does not need the token when it serves the local model.
-if [ -f "$MODEL/config.json" ] && [ -z "${DARIJA_MT_MODEL:-}${DARIJA_MT_ENGINE:-}" ]; then unset HF_TOKEN; fi
-
-echo "== demo"
-bash scripts/start_demo.sh
+echo "== finished"

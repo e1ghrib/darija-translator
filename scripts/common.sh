@@ -1,26 +1,11 @@
 #!/usr/bin/env bash
-# Shared by train.sh and upload.sh: gets or updates the code, asks for the Hugging Face token, starts the run.
-# Not meant to be run directly. Options (put them before "bash"):
-#   WORKSPACE=/workspace  BRANCH=main  HF_TOKEN=...  HF_REPO=elghrib/darija  RESTART=1  and those of scripts/run_steps.sh
+# Shared by train.sh, upload.sh and menu.sh: asks for the Hugging Face token, starts the run. Works on the code of this
+# folder and never changes it. Not meant to be run directly. Options (put them before "bash"):
+#   HF_TOKEN=...  HF_REPO=elghrib/darija  and those of scripts/run_steps.sh
 
 set -euo pipefail
 
-REPO_URL="${REPO_URL:-https://github.com/e1ghrib/darija-translator.git}"
-BRANCH="${BRANCH:-main}"
-if [ -z "${WORKSPACE:-}" ]; then
-  if [ -d /workspace ]; then WORKSPACE=/workspace; else WORKSPACE="$HOME"; fi
-fi
-
-project_dir() {                  # the folder of the project
-  local new="$WORKSPACE/darija-translator" old="$WORKSPACE/nlp"
-  if [ -n "${NLP_DIR:-}" ]; then echo "$NLP_DIR"            # set by menu.sh, which works in the folder it is started from
-  elif [ "${VAST_FETCHED:-0}" = "1" ] && [ -n "${here:-}" ]; then (cd "$here" && pwd)      # second part of a run: same folder
-  # The repository was called "nlp" before: an older installation keeps its folder, where its trained model is,
-  # unless the new folder has already been used for a run.
-  elif [ -f "$old/train.sh" ] && [ ! -e "$new/outputs" ] && [ ! -e "$new/run.log" ]; then echo "$old"
-  else echo "$new"; fi
-}
-DIR="$(project_dir)"
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOG="$DIR/run.log"
 PID_FILE="$DIR/.run.pid"
 
@@ -33,67 +18,16 @@ run_pid() {                      # PID de run_steps.sh s'il tourne encore
   [ -n "$pid" ] && ps -o args= -p "$pid" 2>/dev/null | grep "run_steps.sh" >/dev/null && echo "$pid"
 }
 
-stop_all() {                     # entraînement et démo : tout est dans le même groupe de processus
+stop_all() {                     # tout ce que run_steps.sh a lancé est dans le même groupe de processus
   local pid
   pid="$(cat "$PID_FILE" 2>/dev/null || true)"
-  # app_api et cloudflared : ancienne démo, peut-être encore en marche après une mise à jour
-  if [ -n "$pid" ] && ps -eo pgid=,args= | awk -v g="$pid" '$1 == g' | grep -E "run_steps|pipeline.py|app_gradio|app_api|cloudflared" >/dev/null; then
+  # app_gradio : démo lancée par une ancienne version de train.sh, qui occupe encore le GPU
+  if [ -n "$pid" ] && ps -eo pgid=,args= | awk -v g="$pid" '$1 == g' | grep -E "run_steps|pipeline.py|app_gradio" >/dev/null; then
     kill -TERM -- "-$pid" 2>/dev/null || true
     sleep 3
     kill -KILL -- "-$pid" 2>/dev/null || true
   fi
   rm -f "$PID_FILE"
-}
-
-update_remote() {                # update_remote FOLDER: an older installation still has the previous address of the repository
-  local url
-  url="$(git -C "$1" remote get-url origin 2>/dev/null || true)"
-  case "$url" in
-    *github.com[:/]e1ghrib/nlp|*github.com[:/]e1ghrib/nlp.git)
-      git -C "$1" remote set-url origin "${url/e1ghrib\/nlp/e1ghrib/darija-translator}" ;;
-  esac
-}
-
-fetch_code() {
-  if ! command -v git >/dev/null; then
-    say "Installation de git"
-    apt-get update -qq && apt-get install -y -qq git
-  fi
-  mkdir -p "$WORKSPACE"
-
-  if [ ! -d "$DIR/.git" ]; then
-    [ ! -e "$DIR" ] || [ -z "$(ls -A "$DIR")" ] || die "$DIR existe mais n'est pas un dépôt git. Renommez-le, puis relancez."
-    say "Première installation dans $DIR"
-    git clone -q --branch "$BRANCH" "$REPO_URL" "$DIR"
-    echo "Version : $(git -C "$DIR" log -1 --format='%h %s')"
-    return
-  fi
-
-  say "Recherche de mises à jour dans $DIR"
-  update_remote "$DIR"
-  git -C "$DIR" fetch -q origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
-  local old new
-  old="$(git -C "$DIR" rev-parse HEAD)"
-  new="$(git -C "$DIR" rev-parse "origin/$BRANCH")"
-  if [ "$old" = "$new" ]; then
-    echo "Déjà à jour : $(git -C "$DIR" log -1 --format='%h %s')"
-    return
-  fi
-
-  # Rien n'est perdu : fichiers modifiés sur l'instance -> stash ; commits locaux -> branche de sauvegarde.
-  # outputs/ (modèle, scores) est ignoré par git et n'est jamais touché.
-  local tag="vast-$(date +%Y%m%d-%H%M%S)"
-  if [ -n "$(git -C "$DIR" status --porcelain)" ]; then
-    git -C "$DIR" -c user.name=vast -c user.email=vast@localhost stash push -q -u -m "$tag"
-    echo "Vos modifications locales sont mises de côté. Pour les reprendre : git -C $DIR stash pop"
-  fi
-  if ! git -C "$DIR" merge-base --is-ancestor "$old" "$new"; then
-    git -C "$DIR" branch "$tag" "$old"
-    echo "Vos commits locaux sont gardés dans la branche $tag"
-  fi
-  git -C "$DIR" checkout -q -B "$BRANCH" "origin/$BRANCH"
-  echo "Mis à jour : ${old:0:7} -> ${new:0:7}"
-  git -C "$DIR" log --oneline -n 10 "$old..$new"
 }
 
 json() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)" 2>/dev/null || true; }
@@ -150,26 +84,14 @@ ask_token() {                    # sans token valable : HF_UPLOAD=0
   done
 }
 
-needs_token() {                  # inutile si le modèle présent est déjà en ligne et qu'aucun entraînement n'est demandé
-  [ "${HF_UPLOAD:-1}" != "0" ] || return 1
-  [ "${SKIP_TRAIN:-0}" != "1" ] || return 1
-  [ "${RETRAIN:-0}" = "1" ] || [ -n "${PROFILE:-}" ] || [ ! -s "$DIR/outputs/hub_version" ]
-}
-
-follow() {
-  if [ -t 1 ]; then
-    echo "Suivi en direct (Ctrl+C arrête l'affichage, pas le calcul)"
-    tail -n +1 -f "$LOG"
-  fi
-}
-
-show_link() {
-  grep -hoE "https://[a-z0-9-]+\.gradio\.live" "$LOG" 2>/dev/null | tail -1 | grep . \
-    || echo "Pas encore de lien : la démo démarre à la fin de l'exécution. Suivi : bash $DIR/train.sh logs"
+follow() {                       # s'arrête tout seul à la fin de l'exécution
+  local pid
+  pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+  if [ -n "$pid" ]; then tail -n "$1" --pid="$pid" -f "$LOG"; else tail -n "$1" "$LOG"; fi
 }
 
 launch() {                       # démarre run_steps.sh en arrière-plan, avec les options déjà exportées
-  stop_all                       # libère le GPU occupé par l'ancienne démo
+  stop_all
   say "Lancement (journal : $LOG)"
   cd "$DIR"
   : > "$LOG"
@@ -178,51 +100,35 @@ launch() {                       # démarre run_steps.sh en arrière-plan, avec 
 }
 
 main() {                         # $1 = train | upload, puis les arguments de la personne
-  local cmd="$1" script="$DIR/$1.sh"
+  local cmd="$1"
   shift
-  case "${1:-}" in
-    logs|link|stop|update) cmd="$1" ;;
-    "") ;;
-    *) die "argument inconnu : $1 (possibles : logs, link, stop, update)" ;;
-  esac
-  case "$cmd" in
-    logs) [ -f "$LOG" ] || die "aucune exécution pour l'instant"; tail -n 50 -f "$LOG"; return ;;
-    link) show_link; return ;;
-    stop) stop_all; echo "Arrêté."; return ;;
+  case "$cmd ${1:-}" in
+    "train "|"upload ") ;;
+    "train logs") [ -f "$LOG" ] || die "aucune exécution pour l'instant"; follow 50; return ;;
+    "train stop") stop_all; echo "Arrêté."; return ;;
+    train*) die "argument inconnu : $1 (possibles : logs, stop)" ;;
+    *) die "argument inconnu : $1" ;;
   esac
 
-  # Le code n'est jamais changé pendant un entraînement : Python charge des fichiers en cours de route.
   if [ -n "$(run_pid || true)" ]; then
-    if [ "${RESTART:-0}" != "1" ]; then
-      say "Une exécution est déjà en cours : rien n'a été modifié"
-      echo "Suivre : bash $script logs"
-      echo "L'interrompre et repartir avec le nouveau code : RESTART=1 bash $script"
-      return
-    fi
-    say "Arrêt de l'exécution en cours"
-    stop_all
+    say "Une exécution est déjà en cours : rien n'a été modifié"
+    echo "Suivre : bash train.sh logs"
+    echo "Arrêter : bash train.sh stop"
+    return
   fi
 
-  if [ "${VAST_FETCHED:-0}" != "1" ]; then
-    fetch_code
-    [ "$cmd" = "update" ] && return
-    # La suite est faite par la version de ce script qui vient d'être récupérée.
-    VAST_FETCHED=1 WORKSPACE="$WORKSPACE" exec bash "$script" "$@" </dev/null
+  if [ "$cmd" = "upload" ]; then
+    ask_token
+    [ -n "${HF_TOKEN:-}" ] || die "l'envoi a besoin d'un token de type Write."
+    cd "$DIR"
+    "$(command -v python || command -v python3)" scripts/model_versions.py push      # le même Python que run_steps.sh
+    return
   fi
 
-  case "$cmd" in
-    upload)
-      ask_token
-      [ -n "${HF_TOKEN:-}" ] || die "l'envoi a besoin d'un token de type Write."
-      cd "$DIR"
-      "$(command -v python || command -v python3)" scripts/model_versions.py push      # le même Python que run_steps.sh
-      return ;;
-    train)
-      if needs_token; then ask_token; fi ;;
-  esac
-
+  if [ "${HF_UPLOAD:-1}" != "0" ]; then ask_token; fi
   launch
-  echo "Lien de la démo, à la fin : bash $script link"
-  follow
+  if [ -t 1 ]; then
+    echo "Suivi en direct (Ctrl+C arrête l'affichage, pas le calcul)"
+    follow +1
+  fi
 }
-

@@ -80,16 +80,15 @@ show_command() {                 # the same thing without the menu
 in_project() {                   # runs "$@" with the options; the token goes through the environment, never the arguments
   (
     cd "$ROOT" || exit 1
-    unset STEPS RESTART
+    unset STEPS
     for kv in "${RUN_ENV[@]}"; do export "${kv?}"; done
     if [ "$PASS_TOKEN" = 1 ]; then export HF_TOKEN; else unset HF_TOKEN; fi
     "$@"
   ) </dev/null
 }
 
-# VAST_FETCHED=1: use the code that is here. Without it train.sh first replaces it with the main branch of GitHub;
-# in the menu, updating is a separate choice (Update Project). The pipe keeps train.sh from following the log forever.
-run_script() { in_project env VAST_FETCHED=1 bash "$@" 2>&1 | cat; }
+# The pipe keeps train.sh from following the log forever.
+run_script() { in_project bash "$@" 2>&1 | cat; }
 
 start_steps() {                  # start_steps "prepare evaluate": only these steps, in the background
   RUN_ENV+=("STEPS=$1")
@@ -98,7 +97,7 @@ start_steps() {                  # start_steps "prepare evaluate": only these st
 
 need_idle() {                    # nothing is changed under a run in progress
   [ -z "$(run_pid)" ] && return 0
-  echo "A run is in progress. Follow it in 'Logs and Results', or stop it in 'Demo Management'."
+  echo "A run is in progress. Follow or stop it in 'Logs and Results'."
   return 1
 }
 
