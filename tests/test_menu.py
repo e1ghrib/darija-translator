@@ -45,7 +45,7 @@ class Project:
         self.root, home = root / "my project", root / "home"       # any folder name works, spaces included
         home.mkdir()
         self.root.mkdir()
-        for f in ("menu.sh", "train.sh", "deploy.sh", "upload.sh", ".gitignore"):
+        for f in ("menu.sh", "train.sh", "upload.sh", ".gitignore"):
             shutil.copy(REPO / f, self.root)
         shutil.copytree(REPO / "scripts", self.root / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
         self.env = {"PATH": f"{Path(sys.executable).parent}:{os.environ['PATH']}", "HOME": str(home), "HF_ENDPOINT": hub,
@@ -113,9 +113,9 @@ def publish(project, name, text):
 
 # ------------------------------------------------------------------------------------------------ general
 def test_every_menu_opens_and_comes_back(project):
-    out = project.menu("abc", "99", *(x for m in (2, 4, 5, 6, 7, 8, 9, 10) for x in (m, 0)), 12)
+    out = project.menu("abc", "99", *(x for m in (4, 5, 6, 7, 8, 9, 10) for x in (m, 0)), 12)
     assert out.count("Please enter a number between 1 and 12.") == 2
-    for name in ("DEPLOYMENT", "MODEL EVALUATION", "MODEL CONFIGURATION", "DATASET CONFIGURATION", "HUGGING FACE", "DEMO MANAGEMENT",
+    for name in ("MODEL EVALUATION", "MODEL CONFIGURATION", "DATASET CONFIGURATION", "HUGGING FACE", "DEMO MANAGEMENT",
                  "GITHUB REPOSITORY", "LOGS AND RESULTS"):
         assert f"===== {name} =====" in out
     assert "Goodbye" in out
@@ -168,9 +168,9 @@ def test_upload_without_gated_data(project):
 
 def test_options_of_the_shell_do_not_leak_into_a_training(project):
     project.record("train.sh")
-    project.menu(1, 3, "n", "n", "n", "n", 1, "y", 12, RETRAIN="1", SKIP_TRAIN="1", DEPLOY="v1", STEPS="evaluate", RESTART="1", HF_TOKEN=TOKEN)
+    project.menu(1, 3, "n", "n", "n", "n", 1, "y", 12, RETRAIN="1", SKIP_TRAIN="1", STEPS="evaluate", RESTART="1", HF_TOKEN=TOKEN)
     e = project.recorded
-    assert e["RETRAIN"] == "0" and e["SKIP_TRAIN"] == "0" and not {"DEPLOY", "STEPS", "RESTART", "HF_TOKEN"} & set(e)
+    assert e["RETRAIN"] == "0" and e["SKIP_TRAIN"] == "0" and not {"STEPS", "RESTART", "HF_TOKEN"} & set(e)
 
 
 def test_no_confirmation_no_training(project):
@@ -272,15 +272,12 @@ def test_evaluation_with_atlas_chat(project, tmp_path):
 
 
 # ------------------------------------------------------------------------------------------------ deployment, demo, Hugging Face
-def test_deploy_a_version_and_the_latest(project):
-    project.record("deploy.sh")
-    (project.root / "scripts" / "model_versions.py").write_text("print('elghrib/darija v1 v2 v3')")
-    out = project.menu(2, 2, 2, 2, "y", 0, 12, HF_TOKEN=TOKEN)
-    e = project.recorded
-    assert "3. v3" in out and e["ARGS"] == "deploy.sh v2" and e["SERVE"] == "api" and e["HF_TOKEN"] == TOKEN
-    (project.root / "recorded").unlink()
-    project.menu(2, 1, 1, "y", 0, 12, HF_TOKEN=TOKEN)
-    assert project.recorded["ARGS"].strip() == "deploy.sh" and project.recorded["SERVE"] == "gradio"
+def test_deployment_is_the_colab_notebook(project):
+    link = "https://colab.research.google.com/github/e1ghrib/nlp/blob/main/notebooks/DarijaMT_Deploy_Colab.ipynb"
+    project.record("train.sh", "upload.sh")
+    out = project.menu(2, 7, 6, 0, 12, HF_TOKEN=TOKEN)              # main menu, then the Hugging Face menu
+    assert out.count(link) == 2 and (REPO / "notebooks" / link.rsplit("/", 1)[1]).exists()
+    assert not (project.root / "recorded").exists()                # nothing is started on this machine
 
 
 def test_demo_of_the_local_model(project):

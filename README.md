@@ -23,13 +23,13 @@ answer in brackets, `0` goes back, and a run continues in the background if you 
 | Option | What you can do there |
 |---|---|
 | 1. Train Model | choose the profile (quick, fast, standard, best), then retrain, upload, gated datasets, Atlas-Chat-9B, datasets |
-| 2. Deploy Existing Model | latest version or a chosen one (`v1`, `v2`...), Gradio or FastAPI, public link, stop, log |
+| 2. Deploy on Google Colab | link of the notebook and the steps to follow; the demo runs on Colab, not on this machine |
 | 3. Upload Trained Model | send the model of this machine to Hugging Face as the next version |
 | 4. Evaluate Models | systems A, B, C, D, D+, F, with or without E, or only some; leaderboard, Arabic / Latin script and English / MSA comparisons, plots, CSV files |
 | 5. Model Configuration | default profile, demo interface, engine and beam size; the model on this machine |
 | 6. Dataset Configuration | local copies or Hugging Face originals, gated datasets, MADAR, synthetic data; prepare and clean now |
 | 7. Hugging Face Configuration | token, authentication check, destination repository, upload, versions, deployment |
-| 8. Demo Management | start, status, public link, stop, log |
+| 8. Demo Management | demo of the model on this machine (the one `train.sh` starts): start, status, public link, stop, log |
 | 9. GitHub Repository Management | status, pull, modifications, backup, commit, push, history, branches, remote status, stash |
 | 10. Logs and Results | follow the run, errors, demo logs, scores, GPU and disk |
 | 11. Update Project | install the changes of GitHub, and the Python packages if you want |
@@ -37,7 +37,7 @@ answer in brackets, `0` goes back, and a run continues in the background if you 
 **Examples**
 
 - *Train and upload:* `1`, then `3` (standard), answer the questions, paste the token when asked, check the summary, `y`.
-- *Deploy version 2 on a new server:* `2`, `2`, choose `v2` in the list, `1` (Gradio), `y`. Then `5` shows the public link.
+- *Deploy version 2:* `2` shows the link of the Colab notebook; write `v2` in `VERSION` (step 3), then *Run all*.
 - *Score only the fine-tuned model again:* `4`, `3`, `D D+`, `y`. Then `4` shows the leaderboard.
 - *Save your work on GitHub:* `9`, `3` to look at the changes, `5` to commit, `6` to push.
 
@@ -52,14 +52,13 @@ it asks before putting your version aside with `git stash`. It refuses to commit
 `outputs/`, files over 50 MB, and datasets outside `data/corpora/`. Unlike `bash train.sh`, which installs the `main`
 branch before each run, the menu always runs the code that is in the folder; updating is a separate choice (11).
 
-**Scripts without a terminal** can use `bash menu.sh status` and `bash menu.sh results`, and the commands below to train or deploy.
+**Scripts without a terminal** can use `bash menu.sh status` and `bash menu.sh results`, and the commands below to train or upload.
 
 ## Quick start on Vast.ai (copy and paste)
 
 | File | What it does |
 |---|---|
 | `train.sh` | trains the model, evaluates it, uploads it to Hugging Face, starts the demo |
-| `deploy.sh` | starts the demo with a model saved on Hugging Face, without training |
 | `upload.sh` | uploads the model already trained on this machine (only needed if the upload of `train.sh` failed) |
 
 Each one installs the project the first time and updates the code afterwards. To train:
@@ -80,14 +79,11 @@ curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/train.sh | bash
 |---|---|
 | `bash train.sh` | update the code, then run; a model already trained is kept |
 | `RETRAIN=1 bash train.sh` | train again, for example after a change to the data or the model code |
-| `bash deploy.sh v2` | download version `v2` and start the demo (no number: the newest) |
 | `bash upload.sh` | upload the model already trained, without training again |
 | `bash train.sh logs` | follow the run |
 | `bash train.sh link` | show the public demo link |
 | `bash train.sh stop` | stop training and demo |
 | `bash train.sh update` | update the code only |
-
-`logs`, `link`, `stop` and `update` work the same way with `deploy.sh`.
 
 Variants (put them before `bash`, for example `curl ... | PROFILE=quick bash`):
 
@@ -225,7 +221,7 @@ These are on different test sets and directions, so treat them as orders of magn
 
 | File | What it is |
 |---|---|
-| `train.sh`, `deploy.sh`, `upload.sh` | the three commands, see the quick start |
+| `train.sh`, `upload.sh` | the two commands, see the quick start |
 | `menu.sh`, `scripts/interactive/` | the interactive menu, one file per section |
 | `scripts/common.sh` | what they share: get or update the code, ask for the token, start the run |
 | `scripts/run_steps.sh` | the steps: install, train, evaluate, upload, demo |
@@ -244,6 +240,7 @@ These are on different test sets and directions, so treat them as orders of magn
 | `scripts/show_results.py` | shows the scores of `outputs/results.csv` in the terminal |
 | `scripts/export_corpora.py` | rebuilds `data/corpora/` from the original sources |
 | `scripts/start_demo.sh` | start a demo with a public link (`gradio` or `api`) |
+| `notebooks/DarijaMT_Deploy_Colab.ipynb` | deploys the demo on Google Colab with a model saved on Hugging Face |
 | `notebooks/DarijaMT.ipynb` | the pipeline step by step, with tables and error analysis, for the presentation |
 | `tests/` | unit tests: `python -m pytest -q` |
 
@@ -257,7 +254,8 @@ bash scripts/start_demo.sh api      # FastAPI on port 8000 + https://xxxx.tryclo
 API: `curl -X POST localhost:8000/api/translate -H 'Content-Type: application/json' -d '{"text":"wach 3ndek lw9t?"}'`
 returns `en`, `msa`, `darija_arabic` and `notes` (words with no direct equivalent, expressions, unknown words).
 
-The demo runs only while the Vast instance runs. To start it again elsewhere, see "Model versions on Hugging Face" below.
+These commands start the demo on the current machine, as `train.sh` does at the end of a training, and it stops with that
+machine. To deploy the demo, use Google Colab: see "Deploy on Google Colab" below.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -281,22 +279,21 @@ without stopping the demo:
 curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/upload.sh | bash
 ```
 
-**Deploy a version on a new GPU server** (a **Read** token is enough). Without a number, the newest version is used:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/e1ghrib/nlp/main/deploy.sh | bash -s v1
-```
-
-It downloads the model, skips the training and starts the demo; `bash /workspace/nlp/deploy.sh link` shows the public link.
-A local model that was never uploaded is kept in `outputs-<date>/`.
-
-**Deploy on Google Colab** (free GPU, no training): open
-[DarijaMT_Deploy_Colab.ipynb](https://colab.research.google.com/github/e1ghrib/nlp/blob/main/notebooks/DarijaMT_Deploy_Colab.ipynb),
-choose a T4 GPU, then *Run all*. It asks for a **Read** token, downloads the model, tests it and opens the demo with a public link.
-
 **Before destroying a Vast.ai instance**, check that the version is listed on the
 [Hugging Face page](https://huggingface.co/elghrib/darija/tree/main) (branch menu, then *Tags*): destroying the instance
 deletes the local model. A *stopped* instance keeps its files, but Vast.ai still charges for the disk.
+
+## Deploy on Google Colab
+
+This is the only deployment method. It uses a free GPU and a model saved on Hugging Face, and trains nothing.
+
+1. Open [DarijaMT_Deploy_Colab.ipynb](https://colab.research.google.com/github/e1ghrib/nlp/blob/main/notebooks/DarijaMT_Deploy_Colab.ipynb).
+2. *Runtime → Change runtime type → T4 GPU*, then *Run all*.
+3. Paste a Hugging Face token of type **Read** when it asks.
+
+The notebook downloads the model, tests it and opens the demo with a public link. It uses the newest version; for another
+one, write it in `VERSION` (step 3), for example `v1`. Keep the Colab tab open: the link stops when the session ends, and
+each run gives a new link.
 
 ## Licence
 

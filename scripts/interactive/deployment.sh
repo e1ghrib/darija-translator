@@ -1,47 +1,26 @@
 #!/usr/bin/env bash
-# Deployment of a version stored on Hugging Face, and the demo of the model already here.
+# Deployment on Google Colab, and the demo of the model already here (the one train.sh starts).
 
 demo_env() {                     # adds the options of the demo to RUN_ENV
   RUN_ENV+=("DARIJA_MT_BEAMS=$S_BEAMS")
   if [ "$S_ENGINE" = llm ]; then RUN_ENV+=("DARIJA_MT_ENGINE=llm"); fi
 }
 
-deploy_version() {               # deploy_version [latest]: without an argument, asks which version
-  title "DEPLOY A MODEL FROM HUGGING FACE"
-  need_idle || return
-  local version="${1:-}" i=1 v
-  need_token "to download the model (Read is enough)" || return
-  if [ -z "$version" ]; then
-    if load_versions && [ "${#VERSIONS[@]}" -gt 0 ]; then
-      echo; echo "Versions in https://huggingface.co/$S_REPO:"
-      for v in "${VERSIONS[@]}"; do echo "$i. $v"; i=$((i + 1)); done
-      printf '0. Back\n\n'
-      choose 0 "${#VERSIONS[@]}" "${#VERSIONS[@]}"
-      [ "$ANSWER" != 0 ] || return
-      version="${VERSIONS[$((ANSWER - 1))]}"
-    else
-      ask "No list of versions. Version to try (v1, v2..., Enter: cancel)"
-      [[ "$ANSWER" =~ ^v[0-9]+$ ]] || { echo "Cancelled."; return; }
-      version="$ANSWER"
-    fi
-  fi
-  choose_serve; save_settings
-  RUN_ENV=("SERVE=$S_SERVE" "HF_REPO=$S_REPO") PASS_TOKEN=1
-  demo_env
+COLAB_URL="https://colab.research.google.com/github/e1ghrib/nlp/blob/main/notebooks/DarijaMT_Deploy_Colab.ipynb"
+
+deploy_on_colab() {              # nothing runs here: the notebook does the work
+  title "DEPLOY ON GOOGLE COLAB"
+  echo "The demo is deployed with a notebook on Google Colab (free GPU, no training). Open it in your browser:"
   echo
-  echo "Version:    $version of https://huggingface.co/$S_REPO"
-  echo "Interface:  $(serve_text "$S_SERVE"), with a public link"
-  if has_model; then
-    if [ -n "$(hub_version)" ]; then
-      echo "Model here: $(hub_version). If the version differs, outputs/ is replaced (this model stays on Hugging Face;"
-      echo "            the prepared data and scores that exist only in outputs/ are removed)."
-    else echo "Model here: never uploaded. It is kept in outputs-<date>/."; fi
-  fi
-  [ -z "$(demo_pids)" ] || echo "The demo online now is stopped first."
-  if [ "$version" = latest ]; then set --; else set -- "$version"; fi
-  show_command bash deploy.sh "$@"
-  confirm "Download (several GB) and start the demo?" || { echo "Cancelled."; return; }
-  if run_script deploy.sh "$@"; then after_launch; else fail "the deployment was not started, see above."; fi
+  echo "  $COLAB_URL"
+  echo
+  echo "1. Runtime > Change runtime type > T4 GPU, then Save."
+  echo "2. Runtime > Run all."
+  echo "3. Paste a Hugging Face token when step 2 asks (Read is enough)."
+  echo "4. The public link appears under step 5. Keep the Colab tab open: the link stops with the session."
+  echo
+  echo "Step 2 has the repository (HF_REPO; chosen in this menu: $S_REPO)."
+  echo "Step 3 uses the newest version. For another one, write it in VERSION, for example v1."
 }
 
 start_local_demo() {
@@ -49,7 +28,7 @@ start_local_demo() {
   need_idle || return
   if ! has_model && [ "$S_ENGINE" = nllb ]; then
     echo "No trained model on this machine. The demo would use the original NLLB 600M (lower quality, 2.5 GB download)."
-    echo "To use your trained model, choose 'Deploy' instead."
+    echo "To use a model saved on Hugging Face, choose 'Deploy on Google Colab' in the main menu instead."
     confirm "Start with NLLB 600M anyway?" || return
   fi
   choose_serve; save_settings
@@ -95,31 +74,6 @@ stop_demo() {
 }
 
 show_app_log() { echo "--- app.log"; tail -n 40 "$ROOT/app.log" 2>/dev/null | hide_secrets | grep . || echo "No demo log yet."; }
-
-deployment_menu() {
-  while true; do
-    clear_screen
-    menu "DEPLOYMENT" \
-      "Deploy the latest version from Hugging Face" \
-      "Deploy a chosen version (v1, v2, v3...)" \
-      "Interface                : $(serve_text "$S_SERVE")" \
-      "Start the demo with the model already here" \
-      "Show the public link" \
-      "Stop the demo" \
-      "Follow the log"
-    case "$ANSWER" in
-      0) return ;;
-      1) deploy_version latest ;;
-      2) deploy_version ;;
-      3) choose_serve; save_settings ;;
-      4) start_local_demo ;;
-      5) demo_link ;;
-      6) stop_demo ;;
-      7) follow_log "$LOG" ;;
-    esac
-    pause
-  done
-}
 
 demo_menu() {
   while true; do

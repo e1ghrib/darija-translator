@@ -5,7 +5,7 @@ VERSIONS=()
 
 enter_token() {
   local typed=""
-  echo "Create a token on https://huggingface.co/settings/tokens (Write to upload, Read is enough to deploy)."
+  echo "Create a token on https://huggingface.co/settings/tokens (Write to upload, Read is enough to list the versions)."
   echo "Paste it and press Enter. Nothing is displayed, this is normal. Enter alone: cancel."
   IFS= read -rs typed || [ -n "$typed" ] || { echo "No token entered."; return 1; }
   echo
@@ -25,7 +25,7 @@ check_auth() {
   if [ -z "$user" ]; then echo "Token refused, or Hugging Face does not answer."; return 1; fi
   role="$(printf '%s' "$me" | json 'd["auth"]["accessToken"]["role"]')"
   echo "Connected to Hugging Face as $user (token type: ${role:-unknown})."
-  [ "$role" = read ] && echo "This token can download and deploy, not upload."
+  [ "$role" = read ] && echo "This token can download, not upload."
   return 0
 }
 
@@ -105,7 +105,7 @@ huggingface_menu() {
       "Destination repository   : $S_REPO" \
       "Upload the trained model" \
       "List available versions" \
-      "Deploy a version" \
+      "Deploy a version on Google Colab" \
       "Forget the token"
     case "$ANSWER" in
       0) return ;;
@@ -114,7 +114,7 @@ huggingface_menu() {
       3) choose_repo ;;
       4) upload_model ;;
       5) list_versions ;;
-      6) deploy_version ;;
+      6) deploy_on_colab ;;
       7) HF_TOKEN=""; echo "Token forgotten." ;;
     esac
     pause

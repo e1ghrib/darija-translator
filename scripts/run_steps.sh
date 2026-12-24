@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# Install, prepare data, fine-tune, evaluate, upload the model to Hugging Face, then start the demo. Normally started by train.sh or deploy.sh,
-# which also download / update the code. A model that is already trained is kept unless RETRAIN=1 or another PROFILE is asked.
+# Install, prepare data, fine-tune, evaluate, upload the model to Hugging Face, then start the demo. Normally started by train.sh,
+# which also downloads / updates the code. A model that is already trained is kept unless RETRAIN=1 or another PROFILE is asked.
 #   PROFILE=quick|fast|standard|best   SERVE=gradio|api   LLM=1   RETRAIN=1   SKIP_TRAIN=1   MADAR_DIR=/path
 #   HF_TOKEN=...  HF_REPO=user/name  HF_UPLOAD=0   upload of the trained model (scripts/model_versions.py)
-#   DEPLOY=v2|latest                   download that version instead of training
 #   STEPS="prepare evaluate"           run only these pipeline steps: no upload, no demo (used by menu.sh)
 #   GATED=0                            prepare the data without the token, so without the gated datasets
 #   PIPELINE_ARGS="--no-seq2seq"       extra options for pipeline.py
@@ -21,13 +20,6 @@ command -v python >/dev/null || python() { python3 "$@"; }
 echo "== install"
 python -m pip install -q -r requirements.txt
 python -c "import torch; print('GPU:', torch.cuda.is_available(), torch.cuda.get_device_name(0) if torch.cuda.is_available() else '')"
-
-if [ -n "${DEPLOY:-}" ]; then
-  echo "== download the model ($DEPLOY)"
-  version="$DEPLOY"; [ "$version" = "latest" ] && version=""
-  python scripts/model_versions.py pull $version
-  SKIP_TRAIN=1
-fi
 
 done_profile="$(cat "$MARK" 2>/dev/null || true)"
 steps="prepare train evaluate"

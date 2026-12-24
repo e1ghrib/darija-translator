@@ -80,7 +80,7 @@ show_command() {                 # the same thing without the menu
 in_project() {                   # runs "$@" with the options; the token goes through the environment, never the arguments
   (
     cd "$ROOT" || exit 1
-    unset DEPLOY STEPS RESTART
+    unset STEPS RESTART
     for kv in "${RUN_ENV[@]}"; do export "${kv?}"; done
     if [ "$PASS_TOKEN" = 1 ]; then export HF_TOKEN; else unset HF_TOKEN; fi
     "$@"

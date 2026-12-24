@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared by train.sh, deploy.sh and upload.sh: gets or updates the code, asks for the Hugging Face token, starts the run.
+# Shared by train.sh and upload.sh: gets or updates the code, asks for the Hugging Face token, starts the run.
 # Not meant to be run directly. Options (put them before "bash"):
 #   WORKSPACE=/workspace  BRANCH=main  HF_TOKEN=...  HF_REPO=elghrib/darija  RESTART=1  and those of scripts/run_steps.sh
 
@@ -83,7 +83,7 @@ hf_api() {                       # le token passe par l'entrée standard : il n'
     | curl -sS --max-time 30 -K - "$@" "${HF_ENDPOINT:-https://huggingface.co}$path"
 }
 
-check_token() {                  # $1 = write | read ; définit HF_REPO. Codes : 0 bon, 1 refusé, 2 pas de droit d'écriture
+check_token() {                  # définit HF_REPO. Codes : 0 bon, 1 refusé, 2 pas de droit d'écriture
   local me user role code org="" name
   me="$(hf_api /api/whoami-v2 2>/dev/null || true)"
   user="$(printf '%s' "$me" | json 'd["name"]')"
@@ -92,7 +92,6 @@ check_token() {                  # $1 = write | read ; définit HF_REPO. Codes :
   name="${HF_REPO:-elghrib/darija}"
   case "$name" in */*) ;; *) name="$user/$name" ;; esac
   export HF_REPO="$name"
-  [ "$1" = "read" ] && return 0
   [ "$role" = "read" ] && return 2
   # Créer le dépôt maintenant prouve le droit d'écriture avant des heures de calcul (409 : il existe déjà).
   [ "${name%%/*}" = "$user" ] || org=", \"organization\": \"${name%%/*}\""
@@ -101,13 +100,12 @@ check_token() {                  # $1 = write | read ; définit HF_REPO. Codes :
   case "$code" in 200|201|409) return 0 ;; *) return 2 ;; esac
 }
 
-ask_token() {                    # $1 = write | read. Sans token valable : HF_UPLOAD=0
-  local need="$1" status kind=Write tty=0
-  [ "$need" = "read" ] && kind=Read
+ask_token() {                    # sans token valable : HF_UPLOAD=0
+  local status tty=0
   { : < /dev/tty; } 2>/dev/null && tty=1
   while true; do
     if [ -z "${HF_TOKEN:-}" ] && [ "$tty" = 1 ]; then
-      say "Token Hugging Face (type $kind) : https://huggingface.co/settings/tokens"
+      say "Token Hugging Face (type Write) : https://huggingface.co/settings/tokens"
       echo "Collez-le puis appuyez sur Entrée. Rien ne s'affiche, c'est normal. Entrée seule : continuer sans token."
       read -rs HF_TOKEN < /dev/tty || true
       HF_TOKEN="$(printf '%s' "${HF_TOKEN:-}" | tr -cd 'A-Za-z0-9_-')"
@@ -119,7 +117,7 @@ ask_token() {                    # $1 = write | read. Sans token valable : HF_UP
       return
     fi
     export HF_TOKEN
-    status=0; check_token "$need" || status=$?
+    status=0; check_token || status=$?
     if [ "$status" = 0 ]; then
       echo "Token accepté. Dépôt du modèle : https://huggingface.co/$HF_REPO"
       return
@@ -158,15 +156,13 @@ launch() {                       # démarre run_steps.sh en arrière-plan, avec 
   echo $! > "$PID_FILE"
 }
 
-main() {                         # $1 = train | deploy | upload, puis les arguments de la personne
+main() {                         # $1 = train | upload, puis les arguments de la personne
   local cmd="$1" script="$DIR/$1.sh"
   shift
   case "${1:-}" in
     logs|link|stop|update) cmd="$1" ;;
     "") ;;
-    *) if [ "$cmd" != "deploy" ] || ! [[ "$1" =~ ^v[0-9]+$ ]]; then
-         die "argument inconnu : $1 (possibles : logs, link, stop, update$([ "$cmd" = deploy ] && echo ', ou une version comme v1'))"
-       fi ;;
+    *) die "argument inconnu : $1 (possibles : logs, link, stop, update)" ;;
   esac
   case "$cmd" in
     logs) [ -f "$LOG" ] || die "aucune exécution pour l'instant"; tail -n 50 -f "$LOG"; return ;;
@@ -195,17 +191,13 @@ main() {                         # $1 = train | deploy | upload, puis les argume
 
   case "$cmd" in
     upload)
-      ask_token write
+      ask_token
       [ -n "${HF_TOKEN:-}" ] || die "l'envoi a besoin d'un token de type Write."
       cd "$DIR"
       "$(command -v python || command -v python3)" scripts/model_versions.py push      # le même Python que run_steps.sh
       return ;;
-    deploy)
-      ask_token read
-      [ -n "${HF_TOKEN:-}" ] || die "le dépôt du modèle est privé : un token est nécessaire."
-      export DEPLOY="${1:-latest}" ;;
     train)
-      if needs_token; then ask_token write; fi ;;
+      if needs_token; then ask_token; fi ;;
   esac
 
   launch
