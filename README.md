@@ -241,6 +241,7 @@ These are on different test sets and directions, so treat them as orders of magn
 | `scripts/export_corpora.py` | rebuilds `data/corpora/` from the original sources |
 | `scripts/start_demo.sh` | start a demo with a public link (`gradio` or `api`) |
 | `notebooks/DarijaMT_Deploy_Colab.ipynb` | deploys the demo on Google Colab with a model saved on Hugging Face |
+| `notebooks/DarijaMT_Evaluation_Colab.ipynb` | runs the whole evaluation on Google Colab with a model saved on Hugging Face |
 | `notebooks/DarijaMT.ipynb` | the pipeline step by step, with tables and error analysis, for the presentation |
 | `tests/` | unit tests: `python -m pytest -q` |
 
@@ -294,6 +295,13 @@ This is the only deployment method. It uses a free GPU and a model saved on Hugg
 The notebook downloads the model, tests it and opens the demo with a public link. It uses the newest version; for another
 one, write it in `VERSION` (step 3), for example `v1`. Keep the Colab tab open: the link stops when the session ends, and
 each run gives a new link.
+
+## Evaluate on Google Colab
+
+[DarijaMT_Evaluation_Colab.ipynb](https://colab.research.google.com/github/e1ghrib/nlp/blob/main/notebooks/DarijaMT_Evaluation_Colab.ipynb)
+runs the whole evaluation on the free T4 GPU, with the same token and the same steps as above. It downloads the model,
+prepares the test sentences, scores the systems chosen in step 5, then shows the tables, the chart and some translations.
+B and E are off by default: B is trained from scratch each time, and only the 2B version of Atlas-Chat fits on a T4.
 
 ## Licence
 
