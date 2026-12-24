@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # Install, prepare data, fine-tune, evaluate, upload the model to Hugging Face, then start the demo. Normally started by train.sh,
 # which also downloads / updates the code. A model that is already trained is kept unless RETRAIN=1 or another PROFILE is asked.
-#   PROFILE=quick|fast|standard|best   SERVE=gradio|api   LLM=1   RETRAIN=1   SKIP_TRAIN=1   MADAR_DIR=/path
+#   PROFILE=quick|fast|standard|best   LLM=1   RETRAIN=1   SKIP_TRAIN=1   MADAR_DIR=/path
 #   HF_TOKEN=...  HF_REPO=user/name  HF_UPLOAD=0   upload of the trained model (scripts/model_versions.py)
 #   STEPS="prepare evaluate"           run only these pipeline steps: no upload, no demo (used by menu.sh)
 #   GATED=0                            prepare the data without the token, so without the gated datasets
 #   PIPELINE_ARGS="--no-seq2seq"       extra options for pipeline.py
 set -euo pipefail
 cd "$(dirname "$0")/.."
-SERVE="${SERVE:-gradio}"
 MODEL=outputs/nllb_finetuned
 MARK=outputs/trained_profile                  # written once training has finished
 export HF_HOME="${HF_HOME:-$(dirname "$PWD")/hf_cache}"
@@ -65,5 +64,5 @@ fi
 # The public demo does not need the token when it serves the local model.
 if [ -f "$MODEL/config.json" ] && [ -z "${DARIJA_MT_MODEL:-}${DARIJA_MT_ENGINE:-}" ]; then unset HF_TOKEN; fi
 
-echo "== demo ($SERVE)"
-bash scripts/start_demo.sh "$SERVE"
+echo "== demo"
+bash scripts/start_demo.sh

@@ -31,8 +31,7 @@ start_local_demo() {
     echo "To use a model saved on Hugging Face, choose 'Deploy on Google Colab' in the main menu instead."
     confirm "Start with NLLB 600M anyway?" || return
   fi
-  choose_serve; save_settings
-  RUN_ENV=("SKIP_TRAIN=1" "SERVE=$S_SERVE" "HF_UPLOAD=0") PASS_TOKEN=0
+  RUN_ENV=("SKIP_TRAIN=1" "HF_UPLOAD=0") PASS_TOKEN=0
   demo_env
   if [ "$S_ENGINE" = llm ] && [ -n "${HF_TOKEN:-}" ]; then PASS_TOKEN=1; fi
   echo; echo "The demo gets a public link: anyone who has it can use the translator."
@@ -44,7 +43,7 @@ start_local_demo() {
 
 demo_link() {
   local link
-  link="$(grep -hoE 'https://[a-z0-9-]+\.(gradio\.live|trycloudflare\.com)' "$LOG" 2>/dev/null | grep -v '//api\.' | tail -n 1)"
+  link="$(grep -hoE 'https://[a-z0-9-]+\.gradio\.live' "$LOG" 2>/dev/null | tail -n 1)"
   if [ -z "$(demo_pids)" ]; then echo "The demo is not running$([ -n "$(run_pid)" ] && echo " yet: a run is in progress")."
   elif [ -n "$link" ]; then echo "Public link: $link"
   else echo "The demo is starting: no public link yet. Try again in a minute, or read the log."; fi
@@ -53,10 +52,7 @@ demo_link() {
 demo_state() {
   echo "Run:  $(run_text)"
   demo_link
-  local port
-  for port in 7860 8000; do
-    if curl -s -o /dev/null --max-time 3 "http://localhost:$port/"; then echo "Port $port answers on this machine."; fi
-  done
+  if curl -s -o /dev/null --max-time 3 "http://localhost:7860/"; then echo "Port 7860 answers on this machine."; fi
 }
 
 stop_demo() {

@@ -26,7 +26,7 @@ answer in brackets, `0` goes back, and a run continues in the background if you 
 | 2. Deploy on Google Colab | link of the notebook and the steps to follow; the demo runs on Colab, not on this machine |
 | 3. Upload Trained Model | send the model of this machine to Hugging Face as the next version |
 | 4. Evaluate Models | systems A, B, C, D, D+, F, with or without E, or only some; leaderboard, Arabic / Latin script and English / MSA comparisons, plots, CSV files |
-| 5. Model Configuration | default profile, demo interface, engine and beam size; the model on this machine |
+| 5. Model Configuration | default profile, demo engine and beam size; the model on this machine |
 | 6. Dataset Configuration | local copies or Hugging Face originals, gated datasets, MADAR, synthetic data; prepare and clean now |
 | 7. Hugging Face Configuration | token, authentication check, destination repository, upload, versions, deployment |
 | 8. Demo Management | demo of the model on this machine (the one `train.sh` starts): start, status, public link, stop, log |
@@ -94,7 +94,6 @@ Variants (put them before `bash`, for example `curl ... | PROFILE=quick bash`):
 | *(default)* `PROFILE=standard` | NLLB-200 1.3B, 800K examples, 2 epochs | 24 GB, ~3-5 h |
 | `PROFILE=best` | NLLB-200 3.3B, 1.2M examples, Adafactor + gradient checkpointing | 48-80 GB, ~8-12 h |
 | `LLM=1` | also evaluates Atlas-Chat-9B (Darija LLM) as system E | +20 GB, +20 min |
-| `SERVE=api` | FastAPI page + Cloudflare link instead of Gradio | |
 | `GATED=0` | keeps the token for the upload only: the gated datasets are not used | |
 | `DMT_DATA=hub` | downloads the original corpora instead of reading `data/corpora/` | |
 | `SKIP_TRAIN=1` | only restart the demo with the model already trained | |
@@ -222,12 +221,12 @@ These are on different test sets and directions, so treat them as orders of magn
 | `darija_mt/llm.py` | system E (Atlas-Chat) |
 | `darija_mt/combine.py` | system F (memory + vote + glossary) |
 | `darija_mt/evaluate.py` | chrF++ / BLEU, result tables and plot |
-| `darija_mt/translator.py` | the translator used by both apps |
-| `app_gradio.py`, `app_api.py` + `static/index.html` | the two demos |
+| `darija_mt/translator.py` | the translator used by the demo |
+| `app_gradio.py` | the demo |
 | `scripts/model_versions.py` | uploads / downloads the versions of the model |
 | `scripts/show_results.py` | shows the scores of `outputs/results.csv` in the terminal |
 | `scripts/export_corpora.py` | rebuilds `data/corpora/` from the original sources |
-| `scripts/start_demo.sh` | start a demo with a public link (`gradio` or `api`) |
+| `scripts/start_demo.sh` | starts the demo with a public link |
 | `notebooks/DarijaMT_Deploy_Colab.ipynb` | deploys the demo on Google Colab with a model saved on Hugging Face |
 | `notebooks/DarijaMT_Evaluation_Colab.ipynb` | runs the whole evaluation on Google Colab with a model saved on Hugging Face |
 | `notebooks/DarijaMT.ipynb` | the pipeline step by step, with tables and error analysis, for the presentation |
@@ -236,14 +235,12 @@ These are on different test sets and directions, so treat them as orders of magn
 ## Demo
 
 ```bash
-bash scripts/start_demo.sh gradio   # https://xxxx.gradio.live (falls back to api automatically if the share link fails)
-bash scripts/start_demo.sh api      # FastAPI on port 8000 + https://xxxx.trycloudflare.com
+bash scripts/start_demo.sh   # https://xxxx.gradio.live
 ```
 
-API: `curl -X POST localhost:8000/api/translate -H 'Content-Type: application/json' -d '{"text":"wach 3ndek lw9t?"}'`
-returns `en`, `msa`, `darija_arabic` and `notes` (words with no direct equivalent, expressions, unknown words).
+If Gradio cannot create the public link, the demo still runs on port 7860 of the machine.
 
-These commands start the demo on the current machine, as `train.sh` does at the end of a training, and it stops with that
+This command starts the demo on the current machine, as `train.sh` does at the end of a training, and it stops with that
 machine. To deploy the demo, use Google Colab: see "Deploy on Google Colab" below.
 
 | Variable | Default | Meaning |
@@ -252,7 +249,7 @@ machine. To deploy the demo, use Google Colab: see "Deploy on Google Colab" belo
 | `DARIJA_MT_ENGINE` | `nllb` | `llm` to serve Atlas-Chat instead (`DARIJA_MT_LLM` picks the model) |
 | `DARIJA_MT_BEAMS` | 5 | beam size |
 | `HF_TOKEN` | none | gated datasets / private model |
-| `HOST`, `PORT` | 0.0.0.0, 7860 (Gradio) / 8000 (API) | |
+| `HOST`, `PORT` | 0.0.0.0, 7860 | |
 
 ## Model versions on Hugging Face
 

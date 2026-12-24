@@ -72,7 +72,7 @@ train_model() {
     S_GATED=0
   fi
 
-  RUN_ENV=("PROFILE=$profile" "RETRAIN=$retrain" "SKIP_TRAIN=0" "HF_UPLOAD=$upload" "HF_REPO=$S_REPO" "LLM=$llm" "SERVE=$S_SERVE")
+  RUN_ENV=("PROFILE=$profile" "RETRAIN=$retrain" "SKIP_TRAIN=0" "HF_UPLOAD=$upload" "HF_REPO=$S_REPO" "LLM=$llm")
   PASS_TOKEN=0
   data_env "$profile"
   demo_env
@@ -86,7 +86,7 @@ train_model() {
     echo "Atlas-Chat-9B: $(yes_no "$llm")"
     if [ "$profile" = quick ]; then echo "Datasets:      tiny sample"; else echo "Datasets:"; data_text; fi
   fi
-  echo "Demo:          $(serve_text "$S_SERVE"), started at the end$([ -n "$(demo_pids)" ] && echo " (the one online now is stopped)")"
+  echo "Demo:          Gradio, started at the end$([ -n "$(demo_pids)" ] && echo " (the one online now is stopped)")"
   echo
   [ "$trains" = 1 ] && check_machine "$profile"
   show_command bash train.sh

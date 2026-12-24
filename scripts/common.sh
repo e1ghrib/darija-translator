@@ -26,6 +26,7 @@ run_pid() {                      # PID de run_steps.sh s'il tourne encore
 stop_all() {                     # entraînement et démo : tout est dans le même groupe de processus
   local pid
   pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+  # app_api et cloudflared : ancienne démo, peut-être encore en marche après une mise à jour
   if [ -n "$pid" ] && ps -eo pgid=,args= | awk -v g="$pid" '$1 == g' | grep -E "run_steps|pipeline.py|app_gradio|app_api|cloudflared" >/dev/null; then
     kill -TERM -- "-$pid" 2>/dev/null || true
     sleep 3
@@ -143,7 +144,7 @@ follow() {
 }
 
 show_link() {
-  grep -hoE "https://[a-z0-9-]+\.(gradio\.live|trycloudflare\.com)" "$LOG" 2>/dev/null | grep -v "//api\." | tail -1 | grep . \
+  grep -hoE "https://[a-z0-9-]+\.gradio\.live" "$LOG" 2>/dev/null | tail -1 | grep . \
     || echo "Pas encore de lien : la démo démarre à la fin de l'exécution. Suivi : bash $DIR/train.sh logs"
 }
 

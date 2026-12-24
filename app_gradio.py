@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gradio demo with a public gradio.live link (DARIJA_MT_SHARE=1), the same translator as app_api.py.
+"""Gradio demo with a public gradio.live link (DARIJA_MT_SHARE=1).
 
     DARIJA_MT_SHARE=1 python app_gradio.py
 """

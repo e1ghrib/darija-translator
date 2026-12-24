@@ -283,9 +283,9 @@ def test_deployment_is_the_colab_notebook(project):
 def test_demo_of_the_local_model(project):
     project.record("train.sh")
     project.model()
-    project.menu(8, 1, 2, "y", 0, 12, HF_TOKEN=TOKEN)
+    project.menu(8, 1, "y", 0, 12, HF_TOKEN=TOKEN)
     e = project.recorded
-    assert e["SKIP_TRAIN"] == "1" and e["SERVE"] == "api" and "HF_TOKEN" not in e
+    assert e["SKIP_TRAIN"] == "1" and "SERVE" not in e and "HF_TOKEN" not in e
 
 
 def test_upload(project):
@@ -306,9 +306,10 @@ def test_token_is_checked_and_never_shown(project):
 
 
 def test_settings_are_read_as_text(project):
-    (project.root / ".menu.conf").write_text("PROFILE=$(touch hacked)\nSERVE=api\nHF_TOKEN=x\n")
+    (project.root / ".menu.conf").write_text("PROFILE=$(touch hacked)\nSERVE=api\nBEAMS=7\nHF_TOKEN=x\n")
     out = project.menu(5, 0, 12)
-    assert "FastAPI" in out and "'PROFILE' ignored" in out and not (project.root / "hacked").exists()
+    assert "Demo beam size             : 7" in out and "'PROFILE' ignored" in out and "'SERVE' ignored" not in out
+    assert not (project.root / "hacked").exists()
 
 
 # ------------------------------------------------------------------------------------------------ results

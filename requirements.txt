@@ -13,5 +13,3 @@ pyarrow>=14
 tabulate>=0.9
 matplotlib>=3.7
 gradio>=4.40
-fastapi>=0.110
-uvicorn>=0.29
