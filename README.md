@@ -6,18 +6,143 @@ Translates Moroccan Darija written in Arabic letters (`واش عندك الوق�
 (`wach 3ndek lw9t?`) into English and Modern Standard Arabic, and explains the words that have no direct
 equivalent (tagine, hchouma, tbarkellah, l7anout...).
 
-## Interactive menu
+## How to use it
 
-One command, with nothing to remember:
+| Step | Where | What you do |
+|---|---|---|
+| [1. Get the project](#1-get-the-project) | GPU machine (Vast.ai) | `git clone` the first time, `git pull` the next times |
+| [2. Train](#2-train) | same machine | `bash train.sh`, or `bash menu.sh` to be guided |
+| [3. Deploy](#3-deploy-on-google-colab) | Google Colab | open the notebook, *Run all*, share the link |
+| [4. Evaluate](#4-evaluate-on-google-colab) (optional) | Google Colab | open the notebook, *Run all* |
+
+A model that is already on Hugging Face can be deployed directly: go to step 3, nothing has to be installed.
+
+## 1. Get the project
+
+The first time on a machine, download it:
 
 ```bash
-bash menu.sh
+git clone https://github.com/e1ghrib/darija-translator.git /workspace/darija-translator
+cd /workspace/darija-translator
 ```
 
-On a new machine, get the project first: `git clone https://github.com/e1ghrib/darija-translator.git /workspace/darija-translator && cd /workspace/darija-translator`.
+The next times, update it:
+
+```bash
+cd /workspace/darija-translator
+git pull
+```
+
+Run every command of step 2 in this folder.
+
+## 2. Train
+
+Have a Hugging Face token of type **Write** ready ([how to get one](#hugging-face-token)). Then choose **one** of these two
+commands. Both run the same training:
+
+| Command | Choose it when |
+|---|---|
+| `bash train.sh` | you want the standard training: it only asks for the token |
+| `bash menu.sh` | you want to be guided: choose `1`, answer the questions, confirm |
+
+The training installs the packages, fine-tunes NLLB-200 1.3B, evaluates every system, and uploads the model to
+[elghrib/darija](https://huggingface.co/elghrib/darija) as `v1`. The next training is uploaded as `v2`, and so on.
+
+- **It uses the code of the folder as it is** and never updates it: that is what `git pull` in step 1 is for. Do not pull while a
+  training is running, because its next steps would start with the new code.
+- **It always trains.** A model that was never uploaded is first moved to `outputs-<date>/`. One that is already on Hugging
+  Face, or a `quick` test model, is replaced. Delete the `outputs-<date>/` folders you no longer need: each one takes several GB.
+- **If a run is already in progress**, it changes nothing and tells you so.
+
+| Command | What it does |
+|---|---|
+| `bash train.sh` | train, evaluate, upload |
+| `bash train.sh logs` | follow the run |
+| `bash train.sh stop` | stop the run |
+| `bash upload.sh` | upload the model already trained, only needed if the upload of `train.sh` failed |
+
+### Training options
+
+The menu asks for the main ones. With `train.sh`, put them before `bash`, for example `PROFILE=quick bash train.sh`:
+
+| Command | What changes | GPU / time (approx.) |
+|---|---|---|
+| `PROFILE=quick` | smoke test, tiny data | any GPU, ~5 min |
+| `PROFILE=fast` | NLLB-200 distilled 600M, 400K examples, 2 epochs | 16 GB, ~1 h |
+| *(default)* `PROFILE=standard` | NLLB-200 1.3B, 800K examples, 2 epochs | 24 GB, ~3-5 h |
+| `PROFILE=best` | NLLB-200 3.3B, 1.2M examples, Adafactor + gradient checkpointing | 48-80 GB, ~8-12 h |
+| `LLM=1` | also evaluates Atlas-Chat-9B (Darija LLM) as system E | +20 GB, +20 min |
+| `GATED=0` | keeps the token for the upload only: the gated datasets are not used | |
+| `DMT_DATA=hub` | downloads the original corpora instead of reading `data/corpora/` | |
+| `HF_UPLOAD=0` | do not ask for a token, do not upload the model | |
+| `HF_REPO=user/name` | upload to another repository than `elghrib/darija` | |
+| `HF_TOKEN=...` | set beforehand, avoids the question (for scripts without a terminal); also adds the gated Terjman-v2 and Multilingual 22K training data, and evaluates on the gated FLORES+ and TerjamaBench test sets | |
+
+The columns of the gated datasets are not documented, so `data.py` recognises them by name: check the
+`terjman_v2 columns:` line in `run.log`. A dataset that cannot be read is skipped with a warning.
+Times are estimates for an A100/RTX 4090 class GPU. Give the instance at least 80 GB of disk (100 GB for `best`).
+
+### Hugging Face token
+
+`train.sh` asks for it when it starts and checks it before the training. It is used to upload the trained model and to
+download the protected corpora. Press Enter without a token to train without either.
+
+**Never put the token in a file of this repository, in a commit or in a chat.** Paste it only in the Vast.ai terminal.
+
+1. Create a token of type **Write** on <https://huggingface.co/settings/tokens>.
+2. Optional, for the protected corpora: with the same account, open each page and accept its conditions (once):
+   - training: [Terjman-v2 580K](https://huggingface.co/datasets/BounharAbdelaziz/Terjman-v2-English-Darija-Dataset-580K),
+     [Terjman-v2 350K](https://huggingface.co/datasets/BounharAbdelaziz/Terjman-v2-English-Morocco-Darija-Dataset-350K),
+     [Multilingual 22K](https://huggingface.co/datasets/BounharAbdelaziz/Morocco-Darija-Translation-Dataset-Multilingual-22K),
+     [atlasia synthetic](https://huggingface.co/datasets/atlasia/Synthetic-Data-English-Darija) (small);
+   - evaluation: [FLORES+](https://huggingface.co/datasets/openlanguagedata/flores_plus),
+     [TerjamaBench](https://huggingface.co/datasets/atlasia/TerjamaBench).
+3. Paste the token when `train.sh` or the menu asks, and press Enter. Nothing is displayed while pasting, which is normal.
+
+The token is not written to the disk or to the log: the script asks again at each training.
+
+## 3. Deploy on Google Colab
+
+This is the only deployment method. It uses a free GPU and a model saved on Hugging Face, and trains nothing.
+
+1. Open [DarijaMT_Deploy_Colab.ipynb](https://colab.research.google.com/github/e1ghrib/darija-translator/blob/main/notebooks/DarijaMT_Deploy_Colab.ipynb).
+2. *Runtime → Change runtime type → T4 GPU*, then *Run all*.
+3. Paste a Hugging Face token of type **Read** when it asks.
+
+The notebook downloads the model, tests it and opens the demo with a public link. It uses the newest version; for another
+one, write it in `VERSION` (step 3), for example `v1`. Keep the Colab tab open: the link stops when the session ends, and
+each run gives a new link.
+
+## 4. Evaluate on Google Colab
+
+[DarijaMT_Evaluation_Colab.ipynb](https://colab.research.google.com/github/e1ghrib/darija-translator/blob/main/notebooks/DarijaMT_Evaluation_Colab.ipynb)
+runs the whole evaluation on the free T4 GPU, with the same token and the same steps as above. It downloads the model,
+prepares the test sentences, scores the systems chosen in step 5, then shows the tables, the chart and some translations.
+B and E are off by default: B is trained from scratch each time, and only the 2B version of Atlas-Chat fits on a T4.
+
+## Model versions on Hugging Face
+
+Each finished training is uploaded to [elghrib/darija](https://huggingface.co/elghrib/darija) (created as a private
+repository if it does not exist) with its own tag: `v1`, `v2`, `v3`... A version contains the model, the glossary, the
+predictions and the scores. The training data is never uploaded, because it can contain protected corpora. The `quick` test
+model is not uploaded. A model uploaded by hand, without a tag, is treated as `v1`.
+
+**A model is already trained but not uploaded** (also after a failed upload). This uploads it without training again:
+
+```bash
+bash upload.sh
+```
+
+**Before destroying a Vast.ai instance**, check that the version is listed on the
+[Hugging Face page](https://huggingface.co/elghrib/darija/tree/main) (branch menu, then *Tags*): destroying the instance
+deletes the local model. A *stopped* instance keeps its files, but Vast.ai still charges for the disk.
+
+## The menu in detail
+
+`bash menu.sh`, in the project folder.
 
 The menu asks questions, shows a summary with the equivalent command, and starts nothing long, public or hard to undo
-without a confirmation. It calls the scripts of the next section, which keep working on their own. Enter accepts the
+without a confirmation. It calls the same scripts as the commands of step 2. Enter accepts the
 answer in brackets, `0` goes back, and a run continues in the background if you close the menu or the terminal.
 
 | Option | What you can do there |
@@ -46,81 +171,9 @@ Uploaded versions are never replaced: each upload is a new one (see "Model versi
 commands that need it. The other choices are saved in `.menu.conf`, which git ignores.
 
 **GitHub.** The menu never force-pushes and refuses to commit or push access tokens, model files, `outputs/`, files over
-50 MB, and datasets outside `data/corpora/`. It does not update the code: run `git pull` yourself before opening it.
+50 MB, and datasets outside `data/corpora/`. It does not update the code: run `git pull` before opening it (step 1).
 
-**Scripts without a terminal** can use `bash menu.sh status` and `bash menu.sh results`, and the commands below to train or upload.
-
-## Quick start on Vast.ai
-
-Once, on a new machine:
-
-```bash
-git clone https://github.com/e1ghrib/darija-translator.git /workspace/darija-translator
-```
-
-Then, for each training:
-
-```bash
-cd /workspace/darija-translator
-git pull
-bash train.sh
-```
-
-`train.sh` asks for your Hugging Face token (type **Write**, see below), installs the packages, fine-tunes NLLB-200 1.3B,
-evaluates every system, and uploads the model to [elghrib/darija](https://huggingface.co/elghrib/darija) as `v1`. The next
-training is uploaded as `v2`, and so on. To try the model, see "Deploy on Google Colab" below.
-
-- **It uses the code of the folder as it is** and never updates it: that is what `git pull` is for. Do not pull while a
-  training is running, because its next steps would start with the new code.
-- **It always trains.** A model that was never uploaded is first moved to `outputs-<date>/`. One that is already on Hugging
-  Face, or a `quick` test model, is replaced. Delete the `outputs-<date>/` folders you no longer need: each one takes several GB.
-- **If a run is already in progress**, it changes nothing and tells you so.
-
-| Command | What it does |
-|---|---|
-| `bash train.sh` | train, evaluate, upload |
-| `bash train.sh logs` | follow the run |
-| `bash train.sh stop` | stop the run |
-| `bash upload.sh` | upload the model already trained, only needed if the upload of `train.sh` failed |
-
-Variants (put them before `bash`, for example `PROFILE=quick bash train.sh`):
-
-| Command | What changes | GPU / time (approx.) |
-|---|---|---|
-| `PROFILE=quick` | smoke test, tiny data | any GPU, ~5 min |
-| `PROFILE=fast` | NLLB-200 distilled 600M, 400K examples, 2 epochs | 16 GB, ~1 h |
-| *(default)* `PROFILE=standard` | NLLB-200 1.3B, 800K examples, 2 epochs | 24 GB, ~3-5 h |
-| `PROFILE=best` | NLLB-200 3.3B, 1.2M examples, Adafactor + gradient checkpointing | 48-80 GB, ~8-12 h |
-| `LLM=1` | also evaluates Atlas-Chat-9B (Darija LLM) as system E | +20 GB, +20 min |
-| `GATED=0` | keeps the token for the upload only: the gated datasets are not used | |
-| `DMT_DATA=hub` | downloads the original corpora instead of reading `data/corpora/` | |
-| `HF_UPLOAD=0` | do not ask for a token, do not upload the model | |
-| `HF_REPO=user/name` | upload to another repository than `elghrib/darija` | |
-| `HF_TOKEN=...` | set beforehand, avoids the question (for scripts without a terminal); also adds the gated Terjman-v2 and Multilingual 22K training data, and evaluates on the gated FLORES+ and TerjamaBench test sets | |
-
-The columns of the gated datasets are not documented, so `data.py` recognises them by name: check the
-`terjman_v2 columns:` line in `run.log`. A dataset that cannot be read is skipped with a warning.
-Times are estimates for an A100/RTX 4090 class GPU. Give the instance at least 80 GB of disk (100 GB for `best`).
-
-## Hugging Face token
-
-`train.sh` asks for it when it starts and checks it before the training. It is used to upload the trained model and to
-download the protected corpora. Press Enter without a token to train without either.
-
-**Never put the token in a file of this repository, in a commit or in a chat.** Paste it only in the Vast.ai terminal.
-
-1. Create a token of type **Write** on <https://huggingface.co/settings/tokens>.
-2. Optional, for the protected corpora: with the same account, open each page and accept its conditions (once):
-   - training: [Terjman-v2 580K](https://huggingface.co/datasets/BounharAbdelaziz/Terjman-v2-English-Darija-Dataset-580K),
-     [Terjman-v2 350K](https://huggingface.co/datasets/BounharAbdelaziz/Terjman-v2-English-Morocco-Darija-Dataset-350K),
-     [Multilingual 22K](https://huggingface.co/datasets/BounharAbdelaziz/Morocco-Darija-Translation-Dataset-Multilingual-22K),
-     [atlasia synthetic](https://huggingface.co/datasets/atlasia/Synthetic-Data-English-Darija) (small);
-   - evaluation: [FLORES+](https://huggingface.co/datasets/openlanguagedata/flores_plus),
-     [TerjamaBench](https://huggingface.co/datasets/atlasia/TerjamaBench).
-3. Run `bash train.sh`, paste the token when asked, and press Enter. Nothing is displayed while pasting,
-   which is normal.
-
-The token is not written to the disk or to the log: the script asks again at each training.
+**Scripts without a terminal** can use `bash menu.sh status` and `bash menu.sh results`, and `train.sh` or `upload.sh` to train or upload.
 
 ## Data
 
@@ -204,7 +257,7 @@ These are on different test sets and directions, so treat them as orders of magn
 
 | File | What it is |
 |---|---|
-| `train.sh`, `upload.sh` | the two commands, see the quick start |
+| `train.sh`, `upload.sh` | train, and upload again after a failed upload: see step 2 |
 | `menu.sh`, `scripts/interactive/` | the interactive menu, one file per section |
 | `scripts/common.sh` | what they share: ask for the token, start the run |
 | `scripts/run_steps.sh` | the steps: install, prepare, train, evaluate, upload |
@@ -225,42 +278,6 @@ These are on different test sets and directions, so treat them as orders of magn
 | `notebooks/DarijaMT_Evaluation_Colab.ipynb` | runs the whole evaluation on Google Colab with a model saved on Hugging Face |
 | `notebooks/DarijaMT.ipynb` | the pipeline step by step, with tables and error analysis, for the presentation |
 | `tests/` | unit tests: `python -m pytest -q` |
-
-## Model versions on Hugging Face
-
-Each finished training is uploaded to [elghrib/darija](https://huggingface.co/elghrib/darija) (created as a private
-repository if it does not exist) with its own tag: `v1`, `v2`, `v3`... A version contains the model, the glossary, the
-predictions and the scores. The training data is never uploaded, because it can contain protected corpora. The `quick` test
-model is not uploaded. A model uploaded by hand, without a tag, is treated as `v1`.
-
-**A model is already trained but not uploaded** (also after a failed upload). This uploads it without training again:
-
-```bash
-bash upload.sh
-```
-
-**Before destroying a Vast.ai instance**, check that the version is listed on the
-[Hugging Face page](https://huggingface.co/elghrib/darija/tree/main) (branch menu, then *Tags*): destroying the instance
-deletes the local model. A *stopped* instance keeps its files, but Vast.ai still charges for the disk.
-
-## Deploy on Google Colab
-
-This is the only deployment method. It uses a free GPU and a model saved on Hugging Face, and trains nothing.
-
-1. Open [DarijaMT_Deploy_Colab.ipynb](https://colab.research.google.com/github/e1ghrib/darija-translator/blob/main/notebooks/DarijaMT_Deploy_Colab.ipynb).
-2. *Runtime → Change runtime type → T4 GPU*, then *Run all*.
-3. Paste a Hugging Face token of type **Read** when it asks.
-
-The notebook downloads the model, tests it and opens the demo with a public link. It uses the newest version; for another
-one, write it in `VERSION` (step 3), for example `v1`. Keep the Colab tab open: the link stops when the session ends, and
-each run gives a new link.
-
-## Evaluate on Google Colab
-
-[DarijaMT_Evaluation_Colab.ipynb](https://colab.research.google.com/github/e1ghrib/darija-translator/blob/main/notebooks/DarijaMT_Evaluation_Colab.ipynb)
-runs the whole evaluation on the free T4 GPU, with the same token and the same steps as above. It downloads the model,
-prepares the test sentences, scores the systems chosen in step 5, then shows the tables, the chart and some translations.
-B and E are off by default: B is trained from scratch each time, and only the 2B version of Atlas-Chat fits on a T4.
 
 ## Licence
 
