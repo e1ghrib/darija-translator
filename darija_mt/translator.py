@@ -1,4 +1,4 @@
-"""The translator used by the web apps: fine-tuned NLLB (or Atlas-Chat) + transliteration + glossary."""
+"""The translator used by the Colab demo: fine-tuned NLLB (or Atlas-Chat) + transliteration + glossary."""
 from __future__ import annotations
 
 import os

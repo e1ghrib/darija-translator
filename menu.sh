@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Interactive control panel of the project: training, deployment, Hugging Face, evaluation, datasets, demo, GitHub.
+# Interactive control panel of the project: training, deployment, Hugging Face, evaluation, datasets, GitHub.
 #
 #   bash menu.sh             the menu
-#   bash menu.sh status      model, run and demo status (no question asked, usable in scripts)
+#   bash menu.sh status      model and run status (no question asked, usable in scripts)
 #   bash menu.sh results     scores of the last evaluation (same)
 #   bash menu.sh --help
 #
@@ -12,8 +12,6 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export WORKSPACE NLP_DIR="$ROOT"                  # train.sh and the others work in this folder, wherever it is
-WORKSPACE="$(dirname "$ROOT")"
 # shellcheck source=scripts/common.sh
 source "$ROOT/scripts/common.sh"                  # run_pid, launch, hf_api, json, DIR, LOG...
 set +e                                            # common.sh sets -e; a failed action must bring back to the menu
@@ -55,13 +53,11 @@ main_menu() {
     echo " 5. Model Configuration"
     echo " 6. Dataset Configuration"
     echo " 7. Hugging Face Configuration"
-    echo " 8. Demo Management"
-    echo " 9. GitHub Repository Management"
-    echo "10. Logs and Results"
-    echo "11. Update Project"
-    echo "12. Exit"
+    echo " 8. GitHub Repository Management"
+    echo " 9. Logs and Results"
+    echo "10. Exit"
     echo
-    choose 1 12
+    choose 1 10
     case "$ANSWER" in
       1) train_model; pause ;;
       2) deploy_on_colab; pause ;;
@@ -70,16 +66,14 @@ main_menu() {
       5) model_menu ;;
       6) dataset_menu ;;
       7) huggingface_menu ;;
-      8) demo_menu ;;
-      9) github_menu ;;
-      10) logs_menu ;;
-      11) update_project; pause ;;
-      12) leave ;;
+      8) github_menu ;;
+      9) logs_menu ;;
+      10) leave ;;
     esac
   done
 }
 
-# Everything is read before anything runs, so an update of this file cannot disturb the menu that is open.
+# Everything is read before anything runs, so a git pull cannot disturb the menu that is open.
 start() {
   cd "$ROOT" || exit 1
   load_settings

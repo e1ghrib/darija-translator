@@ -8,7 +8,6 @@ MODEL_DIR="$ROOT/outputs/nllb_finetuned"
 default_settings() {
   S_PROFILE=standard S_LLM=0 S_UPLOAD=1 S_REPO=elghrib/darija
   S_DATA=local S_GATED=1 S_SYNTHETIC=1 S_MADAR=""
-  S_ENGINE=nllb S_BEAMS=5
 }
 
 valid_repo() { [[ "$1" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; }
@@ -17,9 +16,7 @@ set_setting() {                  # set_setting NAME value: false if the value is
   case "$1" in
     PROFILE) [[ "$2" =~ ^(quick|fast|standard|best)$ ]] ;;
     DATA) [[ "$2" =~ ^(local|hub)$ ]] ;;
-    ENGINE) [[ "$2" =~ ^(nllb|llm)$ ]] ;;
     LLM|UPLOAD|GATED|SYNTHETIC) [[ "$2" =~ ^[01]$ ]] ;;
-    BEAMS) [[ "$2" =~ ^([1-9]|1[0-9]|20)$ ]] ;;
     REPO) valid_repo "$2" ;;
     MADAR) [[ ! "$2" =~ [[:space:]] ]] ;;          # run_steps.sh cannot pass a path with spaces
     *) false ;;
@@ -31,7 +28,7 @@ load_settings() {                # read as text, never executed
   default_settings
   if [ -f "$CONF" ]; then
     while IFS='=' read -r name value; do
-      [ "$name" != SERVE ] || continue             # written by older versions, when there were two demos
+      case "$name" in SERVE|ENGINE|BEAMS) continue ;; esac      # written by older versions, which had a demo here
       [ -z "$name" ] || set_setting "$name" "$value" || warn ".menu.conf: '$name' ignored, not a valid setting"
     done < "$CONF"
   fi
@@ -42,7 +39,7 @@ load_settings() {                # read as text, never executed
 
 save_settings() {
   local name var
-  for name in PROFILE LLM UPLOAD REPO DATA GATED SYNTHETIC MADAR ENGINE BEAMS; do
+  for name in PROFILE LLM UPLOAD REPO DATA GATED SYNTHETIC MADAR; do
     var="S_$name"; printf '%s=%s\n' "$name" "${!var}"
   done > "$CONF" || fail "$CONF could not be written"
 }
@@ -81,12 +78,9 @@ model_text() {
   echo "${online:-not uploaded}, profile $(trained_profile | grep . || echo unknown)"
 }
 
-demo_pids() { pgrep -f '(^|/)python[0-9.]* app_gradio\.py' 2>/dev/null; }
-
 run_text() {
   if [ -n "$(run_pid)" ]; then
     echo "in progress: $(grep -E '^== ' "$LOG" 2>/dev/null | tail -n 1 | sed 's/^== //' | hide_secrets)"
-  elif [ -n "$(demo_pids)" ]; then echo "demo online"
   else echo "nothing running"; fi
 }
 
@@ -127,20 +121,13 @@ model_menu() {
     clear_screen
     menu "MODEL CONFIGURATION" \
       "Default training profile   : $S_PROFILE" \
-      "Demo engine                : $([ "$S_ENGINE" = llm ] && echo "Atlas-Chat-9B" || echo "NLLB")" \
-      "Demo beam size             : $S_BEAMS" \
       "Show the model on this machine" \
       "Back to the default settings"
     case "$ANSWER" in
       0) return ;;
       1) echo; choose_profile; [ -n "$ANSWER" ] && S_PROFILE="$ANSWER" ;;
-      2) printf '\n1. NLLB: the fine-tuned model of this project\n2. Atlas-Chat-9B: Darija LLM, ~20 GB of GPU memory\n\n'
-         choose 1 2 1
-         if [ "$ANSWER" = 2 ]; then S_ENGINE=llm; else S_ENGINE=nllb; fi ;;
-      3) ask "Beam size, 1 (fast) to 20" "$S_BEAMS"
-         set_setting BEAMS "$ANSWER" || { echo "Not a number between 1 and 20: unchanged."; pause; } ;;
-      4) show_model; pause ;;
-      5) if confirm "Reset every setting of the menu, datasets and repository included?"; then default_settings; fi ;;
+      2) show_model; pause ;;
+      3) if confirm "Reset every setting of the menu, datasets and repository included?"; then default_settings; fi ;;
     esac
     save_settings
   done

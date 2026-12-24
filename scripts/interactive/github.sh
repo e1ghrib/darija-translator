@@ -9,7 +9,7 @@ need_git() {
   command -v git >/dev/null || { fail "git is not installed."; return; }
   [ "$(git rev-parse --show-toplevel 2>/dev/null)" = "$(pwd -P)" ] && return 0
   echo "This folder is not a git repository (project installed from a zip?). To get one:"
-  echo "  git clone $REPO_URL"
+  echo "  git clone https://github.com/e1ghrib/darija-translator.git"
   return 1
 }
 
@@ -22,7 +22,6 @@ git_paths() { GIT_LITERAL_PATHSPECS=1 git "$@"; }          # a file name with * 
 
 fetch_github() {
   git remote get-url origin >/dev/null 2>&1 || { fail "this repository has no 'origin' remote."; return; }
-  update_remote .
   echo "Contacting $(remote_url) ..."
   git fetch -q origin '+refs/heads/*:refs/remotes/origin/*' || fail "GitHub could not be reached, or access was refused."
 }
@@ -94,44 +93,6 @@ restart_menu() {
   exec bash "$ROOT/menu.sh"
 }
 
-git_pull() {                     # leaves UPDATED=1 if the code changed
-  UPDATED=0
-  need_idle && need_branch && fetch_github || return
-  local branch ahead behind mine
-  branch="$(branch_name)"
-  on_github "$branch" || { echo "The branch $branch does not exist on GitHub: nothing to pull."; return; }
-  read -r ahead behind < <(git rev-list --left-right --count "HEAD...origin/$branch")
-  if [ "$behind" = 0 ]; then echo "Already up to date ($branch)."; return; fi
-  echo; echo "$behind new commit(s) on GitHub for $branch:"
-  git_plain log --oneline -n 20 "HEAD..origin/$branch"
-  echo; git_plain diff --stat "HEAD...origin/$branch"
-  [ "$ahead" = 0 ] || echo "You also have $ahead commit(s) that are not on GitHub: both are kept, joined by a merge commit."
-  echo "outputs/ (models, scores) is not touched."
-  confirm "Install these changes?" y || { echo "Cancelled."; return; }
-  if confirm "Make a backup branch first?" y; then make_backup || return; fi
-
-  # Files modified here and on GitHub: put aside, never overwritten. Other local changes simply stay in place.
-  mine="$(comm -12 <({ git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u) \
-                   <(git diff --name-only "HEAD...origin/$branch" | sort -u))"
-  if [ -n "$mine" ]; then
-    echo; echo "Modified both here and on GitHub:"; printf '%s\n' "$mine" | sed 's/^/  /'
-    confirm "Put your local changes aside (git stash) to continue?" || { echo "Cancelled: nothing was changed."; return; }
-    stash_changes || return
-  fi
-  if [ "$ahead" = 0 ]; then
-    git merge -q --ff-only "origin/$branch" || { fail "the update was refused by git, nothing was changed."; return; }
-  else
-    need_identity || return
-    if ! git merge -q --no-edit "origin/$branch"; then
-      git merge --abort 2>/dev/null
-      fail "the two versions change the same lines, or git refused the merge. The folder is back to its state before the merge."
-      return
-    fi
-  fi
-  UPDATED=1
-  echo "Updated: $(git log -1 --format='%h %s')"
-}
-
 # ---------------------------------------------------------------------------- what must never be on GitHub
 why_blocked() {                  # why_blocked REVISION PATH (empty revision: the index). Prints a reason, or nothing
   local rev="$1" path="$2" size
@@ -198,7 +159,7 @@ git_push() {
   local branch count commit f why bad=0
   branch="$(branch_name)"
   if on_github "$branch" && ! git merge-base --is-ancestor "origin/$branch" HEAD; then
-    echo "GitHub has commits that you do not have: use 'Pull latest changes' first. (This menu never force-pushes.)"
+    echo "GitHub has commits that you do not have: run 'git pull' first. (This menu never force-pushes.)"
     return
   fi
   if on_github "$branch"; then count="$(git rev-list --count "origin/$branch..HEAD")"; else count=new; fi
@@ -219,7 +180,6 @@ git_push() {
   fi
   has_changes && echo "Note: the modifications that are not committed are not sent."
   [ "$count" = new ] && echo "The branch $branch will be created on GitHub."
-  [ "$branch" = main ] && echo "Note: 'bash train.sh' installs the main branch on every machine, so this is used by the next runs."
   confirm "Push $branch to $(remote_url)?" || { echo "Cancelled."; return; }
   git push -u origin "refs/heads/$branch:refs/heads/$branch" || fail "GitHub refused the push. It asks for a GitHub token, not your password."
 }
@@ -311,7 +271,6 @@ github_menu() {
     echo "Branch: $(branch_name | grep . || echo "none (detached HEAD)")"
     menu "GITHUB REPOSITORY" \
       "Git status" \
-      "Pull latest changes" \
       "View local modifications" \
       "Create a backup" \
       "Commit local changes" \
@@ -324,29 +283,16 @@ github_menu() {
     case "$ANSWER" in
       0) return ;;
       1) git_status ;;
-      2) git_pull; [ "$UPDATED" = 1 ] && restart_menu ;;
-      3) git_changes ;;
-      4) git_backup ;;
-      5) git_commit ;;
-      6) git_push ;;
-      7) git_history ;;
-      8) git_switch ;;
-      9) git_new_branch ;;
-      10) git_remote_status ;;
-      11) git_unstash ;;
+      2) git_changes ;;
+      3) git_backup ;;
+      4) git_commit ;;
+      5) git_push ;;
+      6) git_history ;;
+      7) git_switch ;;
+      8) git_new_branch ;;
+      9) git_remote_status ;;
+      10) git_unstash ;;
     esac
     pause
   done
-}
-
-update_project() {
-  title "UPDATE PROJECT"
-  need_git || return
-  echo "Models, scores, prepared data, settings and tokens are not touched."
-  git_pull
-  [ "$UPDATED" = 1 ] || return
-  if [ -n "$PY" ] && confirm "Also update the Python packages (requirements.txt)?"; then
-    "$PY" -m pip install -q -r requirements.txt || fail "the packages were not updated; the code is."
-  fi
-  restart_menu
 }

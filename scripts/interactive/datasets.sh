@@ -57,7 +57,6 @@ prepare_data() {
   echo "This installs the Python packages, downloads the datasets that are not stored here (up to several GB), then"
   echo "cleans, de-duplicates and splits them. It replaces outputs/data/ and the glossary; the trained model is not touched."
   echo "A training prepares its data by itself: this is only useful to look at the data, or before an evaluation."
-  [ -z "$(demo_pids)" ] || echo "The demo that is online will be stopped."
   show_command STEPS=prepare bash scripts/run_steps.sh
   confirm "Start the download and preparation?" || { echo "Cancelled."; return; }
   start_steps prepare
