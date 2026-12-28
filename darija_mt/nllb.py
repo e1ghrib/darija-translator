@@ -162,6 +162,8 @@ class NLLBTranslator:
         dtype = torch.bfloat16 if self.dev == "cuda" and torch.cuda.is_bf16_supported() else None
         self.model, self.tok = load(model_name, dtype)
         self.model.to(self.dev).eval()
+        # The model is saved with max_length=200: next to max_new_tokens in translate(), it prints a warning per call.
+        self.model.generation_config.max_length = None
         self.beams = beams
         self.transliterate = transliterate          # used for the zero-shot model, which only knows Arabic script
         self.name = model_name
