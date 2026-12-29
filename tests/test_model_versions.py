@@ -30,10 +30,10 @@ def api(monkeypatch):
     return a
 
 
-def trained(out: Path, profile="standard", text="local"):
+def trained(out: Path, text="local"):
     (out / "nllb_finetuned").mkdir(parents=True)
     (out / "nllb_finetuned" / "config.json").write_text(text)
-    (out / "trained_profile").write_text(profile)
+    (out / "trained_profile").write_text("standard")
     return out
 
 
@@ -48,8 +48,7 @@ def test_versions_increase_and_same_model_is_sent_once(api, tmp_path):
     assert "data/*" in kw["ignore_patterns"] and api.create_repo.call_args.kwargs["private"] is True
 
 
-def test_quick_and_unfinished_models_are_not_uploaded(api, tmp_path):
-    assert hub.push(api, trained(tmp_path / "a", "quick")) is None
+def test_unfinished_model_is_not_uploaded(api, tmp_path):
     with pytest.raises(SystemExit):
         hub.push(api, tmp_path / "missing")
     assert not api.upload_folder.called

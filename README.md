@@ -43,8 +43,12 @@ Have a Hugging Face token of type **Write** ready ([how to get one](#hugging-fac
 bash train.sh
 ```
 
-It asks a few questions: the training profile, the upload, the gated datasets, Atlas-Chat-9B, the other datasets, and the
-token. Press Enter to accept the answer in brackets. It then shows a summary, and nothing starts before you confirm.
+It asks a few questions: the upload, the gated datasets, Atlas-Chat-9B and the token. Press Enter to accept the answer in
+brackets. It then shows a summary, and nothing starts before you confirm.
+
+There is one training configuration, the one of the model on Hugging Face: NLLB-200 1.3B, up to 800K examples before the MSA
+upsampling, 2 epochs. It needs a GPU with 24 GB of memory and at least 80 GB of disk, and takes about 3 to 5 hours on an
+A100 / RTX 4090 class GPU (estimate).
 
 The training installs the packages, fine-tunes NLLB-200 1.3B, evaluates every system, and uploads the model to
 [elghrib/darija-translator](https://huggingface.co/elghrib/darija-translator) as `v1`. The next training is uploaded as `v2`, and so on.
@@ -52,7 +56,7 @@ The training installs the packages, fine-tunes NLLB-200 1.3B, evaluates every sy
 - **It uses the code of the folder as it is** and never updates it: that is what `git pull` in step 1 is for. Do not pull while a
   training is running, because its next steps would start with the new code.
 - **It always trains.** A model that was never uploaded is first moved to `outputs-<date>/`. One that is already on Hugging
-  Face, or a `quick` test model, is replaced. Delete the `outputs-<date>/` folders you no longer need: each one takes several GB.
+  Face is replaced. Delete the `outputs-<date>/` folders you no longer need: each one takes several GB.
 - **It runs in the background** and continues if you close the terminal. If a run is already in progress, it changes nothing
   and tells you so.
 
@@ -65,27 +69,20 @@ The training installs the packages, fine-tunes NLLB-200 1.3B, evaluates every sy
 
 ### Training options
 
-Each question can also be answered before the command, and is then skipped: `PROFILE=quick bash train.sh`. Without a terminal
+Each question can also be answered before the command, and is then skipped: `LLM=1 bash train.sh`. Without a terminal
 nothing is asked, and the default answers are used for what is not given.
 
-| Command | What changes | GPU / time (approx.) |
-|---|---|---|
-| `PROFILE=quick` | smoke test, tiny data | any GPU, ~5 min |
-| `PROFILE=fast` | NLLB-200 distilled 600M, 400K examples, 2 epochs | 16 GB, ~1 h |
-| *(default)* `PROFILE=standard` | NLLB-200 1.3B, 800K examples, 2 epochs | 24 GB, ~3-5 h |
-| `PROFILE=best` | NLLB-200 3.3B, 1.2M examples, Adafactor + gradient checkpointing | 48-80 GB, ~8-12 h |
-| `HF_UPLOAD=0` | does not upload the model | |
-| `LLM=1` | also evaluates Atlas-Chat-9B (Darija LLM) as system E | +20 GB, +20 min |
-| `GATED=0` | keeps the token for the upload only: the gated datasets are not used | |
-| `DMT_DATA=hub` | downloads the original corpora instead of reading `data/corpora/` | |
-| `PIPELINE_ARGS=--no-synthetic` | leaves out the synthetic DODa-500K sentences | |
-| `MADAR_DIR=/path` | adds the MADAR corpus (path without spaces) | |
-| `HF_REPO=user/name` | upload to another repository than `elghrib/darija-translator` | |
-| `HF_TOKEN=...` | set beforehand, avoids the question (for scripts without a terminal); also adds the gated Terjman-v2 and Multilingual 22K training data, and evaluates on the gated FLORES+ and TerjamaBench test sets | |
+| Option | What changes |
+|---|---|
+| `HF_UPLOAD=0` | does not upload the model |
+| `LLM=1` | also evaluates Atlas-Chat-9B (Darija LLM) as system E: +20 GB of GPU memory, about +20 min |
+| `GATED=0` | keeps the token for the upload only: the gated datasets are not used |
+| `DMT_DATA=hub` | downloads the original corpora instead of reading `data/corpora/` |
+| `HF_REPO=user/name` | upload to another repository than `elghrib/darija-translator` |
+| `HF_TOKEN=...` | set beforehand, avoids the question (for scripts without a terminal); also adds the gated Terjman-v2 and Multilingual 22K training data, and evaluates on the gated FLORES+ and TerjamaBench test sets |
 
 The columns of the gated datasets are not documented, so `data.py` recognises them by name: check the
 `terjman_v2 columns:` line in `run.log`. A dataset that cannot be read is skipped with a warning.
-Times are estimates for an A100/RTX 4090 class GPU. Give the instance at least 80 GB of disk (100 GB for `best`).
 
 ### Hugging Face token
 
@@ -129,8 +126,8 @@ B and E are off by default: B is trained from scratch each time, and only the 2B
 
 Each finished training is uploaded to [elghrib/darija-translator](https://huggingface.co/elghrib/darija-translator) (created as a private
 repository if it does not exist) with its own tag: `v1`, `v2`, `v3`... A version contains the model, the glossary, the
-predictions and the scores. The training data is never uploaded, because it can contain protected corpora. The `quick` test
-model is not uploaded. A model uploaded by hand, without a tag, is treated as `v1`.
+predictions and the scores. The training data is never uploaded, because it can contain protected corpora.
+A model uploaded by hand, without a tag, is treated as `v1`.
 
 **A model is already trained but not uploaded** (also after a failed upload). This uploads it without training again:
 
@@ -146,23 +143,21 @@ deletes the local model. A *stopped* instance keeps its files, but Vast.ai still
 
 The first six rows of the table are stored in [`data/corpora/`](data/corpora/README.md) (40 MB), so training works
 without downloading any dataset from Hugging Face (`DMT_DATA=hub` downloads the originals instead). The others are
-downloaded when reachable, otherwise skipped. The **NLLB model** still comes from Hugging Face on the first run (2.5 GB
-for 600M, 5.5 GB for 1.3B: too large for GitHub) and is then kept in `/workspace/hf_cache`.
+downloaded when reachable, otherwise skipped. The **NLLB model** still comes from Hugging Face on the first run (5.5 GB:
+too large for GitHub) and is then kept in `/workspace/hf_cache`.
 
 | Source | Size used | Licence | Role |
 |---|---|---|---|
 | [MBZUAI-Paris/DODa-10K](https://huggingface.co/datasets/MBZUAI-Paris/DODa-10K) | 10K, both scripts + EN + MSA | CC BY-NC 4.0 | gold: 80/10/10 split (seed 42); the test split is the main benchmark |
 | [DODa GitHub](https://github.com/darija-open-dataset/dataset) sentences | 49K human sentences, both scripts + EN | CC BY-NC 4.0 | training |
 | DODa lexicon (same repo) | 62K words, up to 6 spellings each | CC BY-NC 4.0 | glossary, transliteration, word-level training pairs |
-| DODa-500K synthetic (same repo) | `doda_grounded` rows only, capped | CC BY-NC 4.0 | training (`--no-synthetic` to leave out) |
-| [ilias-brh arabizi pairs](https://huggingface.co/datasets/ilias-brh/english-darija-arabizi-sentence-pairs) | 256K Latin-script rows after cleaning, capped | CC BY-NC-SA 4.0 | training |
+| DODa-500K synthetic (same repo) | `doda_grounded` rows only, 100K at most | CC BY-NC 4.0 | training |
+| [ilias-brh arabizi pairs](https://huggingface.co/datasets/ilias-brh/english-darija-arabizi-sentence-pairs) | 256K Latin-script rows after cleaning, 250K at most | CC BY-NC-SA 4.0 | training |
 | [atlasia/darija_english](https://huggingface.co/datasets/atlasia/darija_english) | comments, stories, web, doda | CC BY-NC 4.0 | training |
-| [atlasia/darija-english-combined](https://huggingface.co/datasets/atlasia/darija-english-combined) | 1.04M rows, public, includes Terjman-v2 580K; capped by profile together with the row below | see card | training |
-| [Terjman-v2 580K](https://huggingface.co/datasets/BounharAbdelaziz/Terjman-v2-English-Darija-Dataset-580K) and [350K](https://huggingface.co/datasets/BounharAbdelaziz/Terjman-v2-English-Morocco-Darija-Dataset-350K) | 579K + 355K rows, de-duplicated and capped by profile | not stated on the cards | training; **gated**: accept the conditions on each page, then set `HF_TOKEN` |
+| [atlasia/darija-english-combined](https://huggingface.co/datasets/atlasia/darija-english-combined) | 1.04M rows, public, includes Terjman-v2 580K; 350K at most together with the row below | see card | training |
+| [Terjman-v2 580K](https://huggingface.co/datasets/BounharAbdelaziz/Terjman-v2-English-Darija-Dataset-580K) and [350K](https://huggingface.co/datasets/BounharAbdelaziz/Terjman-v2-English-Morocco-Darija-Dataset-350K) | 579K + 355K rows, de-duplicated, same limit | not stated on the cards | training; **gated**: accept the conditions on each page, then set `HF_TOKEN` |
 | [Darija Multilingual 22K](https://huggingface.co/datasets/BounharAbdelaziz/Morocco-Darija-Translation-Dataset-Multilingual-22K) | ~22K | not stated on the card | training; **gated**, same steps |
 | [arabml](https://huggingface.co/datasets/AbderrahmanSkiredj1/arabml_darija_english_parallel_dataset) + [atlasia synthetic](https://huggingface.co/datasets/atlasia/Synthetic-Data-English-Darija) | <10K + 1K | not stated on the cards | training |
-| MADAR-26 (Rabat, Fes) | ~12K with MSA | on request from CAMeL Lab | optional: `MADAR_DIR=/path bash train.sh` |
-| PADIC | Moroccan dialects ↔ MSA | research licence | not downloadable automatically; can be added like MADAR |
 | [FLORES+](https://huggingface.co/datasets/openlanguagedata/flores_plus) devtest `ary_Arab` | 1,012 | CC BY-SA 4.0, gated | test only (needs `HF_TOKEN`) |
 | [atlasia/TerjamaBench](https://huggingface.co/datasets/atlasia/TerjamaBench) | 850 culture-rich sentences | gated | test only (needs `HF_TOKEN`) |
 | `data/cultural_glossary.csv` | 76 hand-written entries | ours | glossary for words with no direct equivalent |
@@ -189,7 +184,7 @@ MSA is normalized (alef / ya / ta marbuta) before scoring. Outputs: `outputs/res
 
 ### Results
 
-`standard` profile (NLLB-200 1.3B), whole DODa-10K test split (993 sentences), chrF++ / BLEU:
+NLLB-200 1.3B, whole DODa-10K test split (993 sentences), chrF++ / BLEU:
 
 | System | arabic → en | latin → en | arabic → msa | latin → msa |
 |---|---|---|---|---|

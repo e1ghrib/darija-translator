@@ -11,9 +11,6 @@ so the pipeline always runs with whatever is available.
 """
 from __future__ import annotations
 
-import csv
-import glob
-import io
 import json
 import os
 import subprocess
@@ -215,26 +212,6 @@ def load_group(repos, source: str, cap: int | None = None) -> pd.DataFrame:
     return df.sample(cap, random_state=0) if cap and len(df) > cap else df
 
 
-def load_madar(madar_dir: str | None) -> pd.DataFrame:
-    """MADAR-26 (licence on request from CAMeL Lab): Rabat and Fes Darija aligned with MSA and English.
-    Give the folder with the MADAR.corpus.*.tsv files via --madar-dir."""
-    if not madar_dir or not Path(madar_dir).exists():
-        raise FileNotFoundError("no --madar-dir given")
-    frames = []
-    for f in glob.glob(os.path.join(madar_dir, "**", "*.tsv"), recursive=True):
-        d = pd.read_csv(f, sep="\t", dtype=str, quoting=csv.QUOTE_NONE).fillna("")
-        if {"sentID.BTEC", "lang", "sent"} <= set(d.columns):
-            frames.append(d[["sentID.BTEC", "lang", "sent"]])
-    d = pd.concat(frames).drop_duplicates(["sentID.BTEC", "lang"])
-    wide = d.pivot(index="sentID.BTEC", columns="lang", values="sent").fillna("")
-    en = next((c for c in wide.columns if c.upper() in ("EN", "ENG", "ENGLISH")), None)
-    out = []
-    for city in [c for c in wide.columns if c.upper() in ("RAB", "FES")]:
-        out.append(_frame(darija_ar=wide[city], msa=wide.get("MSA", ""), en=wide[en] if en else "",
-                          source=f"madar_{city.lower()}"))
-    return pd.concat(out, ignore_index=True)
-
-
 def load_flores(split: str = "devtest") -> pd.DataFrame:
     """FLORES+ (gated, needs HF_TOKEN with access accepted): ary_Arab aligned with English and MSA."""
     frames = {}
@@ -303,7 +280,7 @@ class Corpus:
     stats: dict = field(default_factory=dict)
 
 
-def build_corpus(cache: Path, profile: dict, madar_dir: str | None = None, quick: bool = False) -> Corpus:
+def build_corpus(cache: Path, cfg: dict) -> Corpus:
     cache.mkdir(parents=True, exist_ok=True)
     loaded, stats = {}, {}
 
@@ -321,15 +298,12 @@ def build_corpus(cache: Path, profile: dict, madar_dir: str | None = None, quick
     if "doda10k" not in loaded:
         raise SystemExit("DODa-10K could not be loaded: data/corpora/ is missing and Hugging Face is not reachable.")
     attempt("doda_human", lambda: load_doda_sentences(cache))
-    if profile.get("synthetic", True) and not quick:
-        attempt("doda500k_synth", lambda: stored("doda500k", lambda: load_doda500k(cache), profile["synthetic_cap"]))
-    if not quick:
-        attempt("arabizi_pairs", lambda: stored("arabizi_pairs", load_arabizi_pairs, profile["arabizi_cap"]))
-        attempt("atlasia", lambda: stored("atlasia", load_atlasia))
-        attempt("terjman_v2", lambda: load_group(TERJMAN, "terjman_v2", profile.get("terjman_cap")))
-        attempt("multilingual_22k", lambda: load_group([MULTILINGUAL_22K], "multilingual_22k"))
-        attempt("small_sets", lambda: load_group(SMALL_SETS, "small_sets"))
-    attempt("madar", lambda: load_madar(madar_dir))
+    attempt("doda500k_synth", lambda: stored("doda500k", lambda: load_doda500k(cache), cfg["synthetic_cap"]))
+    attempt("arabizi_pairs", lambda: stored("arabizi_pairs", load_arabizi_pairs, cfg["arabizi_cap"]))
+    attempt("atlasia", lambda: stored("atlasia", load_atlasia))
+    attempt("terjman_v2", lambda: load_group(TERJMAN, "terjman_v2", cfg["terjman_cap"]))
+    attempt("multilingual_22k", lambda: load_group([MULTILINGUAL_22K], "multilingual_22k"))
+    attempt("small_sets", lambda: load_group(SMALL_SETS, "small_sets"))
 
     # Gold split: DODa-10K 80/10/10, seed 42 (only rows with both targets).
     gold = loaded["doda10k"]
@@ -351,8 +325,6 @@ def build_corpus(cache: Path, profile: dict, madar_dir: str | None = None, quick
     train = pd.concat([tr_gold, *others], ignore_index=True)
     train = train.drop_duplicates(["darija_ar", "darija_latn", "en", "msa"])     # the same row in two corpora
     train = remove_leakage(train, [valid, *tests.values()])
-    if quick:
-        valid, tests = valid.head(100), {k: v.head(100) for k, v in tests.items()}
     stats["train_rows"] = len(train)
     stats["train_by_source"] = train.source.value_counts().to_dict()
     log("training rows by source:", stats["train_by_source"])
