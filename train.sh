@@ -5,7 +5,7 @@
 #   git pull && bash train.sh
 #
 # Enter accepts the answer in brackets. A question is skipped when its option is already given before "bash":
-#   HF_UPLOAD=0|1  GATED=0|1  LLM=0|1  DMT_DATA=local|hub  (see README.md)
+#   HF_UPLOAD=0|1  GATED=0|1  DMT_DATA=local|hub  (see README.md)
 # Without a terminal nothing is asked: these options and the default answers are used.
 #
 # Also: bash train.sh logs (follow the run) | stop (stop it)
@@ -36,9 +36,6 @@ ask_options() {
   if [ -z "${GATED:-}" ]; then
     if confirm "Use the gated datasets? (needs a token, see README.md)" y; then GATED=1; else GATED=0; fi
   fi
-  if [ -z "${LLM:-}" ]; then
-    if confirm "Also evaluate Atlas-Chat-9B? (+20 GB of GPU memory, ~20 min)" n; then LLM=1; else LLM=0; fi
-  fi
 }
 
 # ---------------------------------------------------------------------------- summary
@@ -62,7 +59,6 @@ summary() {
   echo "Model:           NLLB-200 1.3B"
   if [ "$HF_UPLOAD" = 0 ]; then echo "Upload:          No"
   else echo "Upload:          https://huggingface.co/${HF_REPO:-elghrib/darija-translator}, as the next version"; fi
-  echo "Atlas-Chat-9B:   $(yes_no "$LLM")"
   echo "Main corpora:    $(if [ "$DMT_DATA" = hub ]; then echo "downloaded originals"; else echo "copies in data/corpora/"; fi)"
   echo "Gated datasets:  $(yes_no "$GATED")"
   if [ -f "$out/nllb_finetuned/config.json" ]; then
@@ -79,13 +75,13 @@ train() {
   [ "${PROFILE:-standard}" = standard ] || die "PROFILE=$PROFILE no longer exists: run bash train.sh without it, for the standard training."
   if [ -t 0 ] && [ -t 1 ]; then interactive=1; fi
   if [ "$interactive" = 1 ]; then ask_options; fi
-  HF_UPLOAD="${HF_UPLOAD:-1}" GATED="${GATED:-1}" LLM="${LLM:-0}" DMT_DATA="${DMT_DATA:-local}"
+  HF_UPLOAD="${HF_UPLOAD:-1}" GATED="${GATED:-1}" DMT_DATA="${DMT_DATA:-local}"
 
   if [ "$HF_UPLOAD" != 0 ]; then ask_token write
   elif [ "$interactive" = 1 ] && [ "$GATED" = 1 ]; then ask_token read; fi
   if [ -z "${HF_TOKEN:-}" ]; then GATED=0; fi
   unset STEPS                    # an option of run_steps.sh alone: here the whole training runs
-  export HF_UPLOAD GATED LLM DMT_DATA PIPELINE_ARGS="${PIPELINE_ARGS:-}"
+  export HF_UPLOAD GATED DMT_DATA PIPELINE_ARGS="${PIPELINE_ARGS:-}"
 
   summary
   if [ "$interactive" = 1 ]; then

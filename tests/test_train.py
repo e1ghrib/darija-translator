@@ -129,46 +129,41 @@ def pipeline(args="", data="local", tokens=("yes",) * 3):
 
 # ------------------------------------------------------------------------------------------------ in a terminal
 def test_enter_everywhere_is_the_standard_training(project):
-    out = project.terminal("", "", "", TOKEN, "")                  # upload, gated, Atlas, token, start
+    out = project.terminal("", "", TOKEN, "")                      # upload, gated, token, start
     assert project.finished() == [*pipeline(), "scripts/model_versions.py push | data=local token=yes"]
     assert "== finished" in out                                    # the live log is shown and ends with the run
 
 
-def test_all_options(project):
-    project.terminal("y", "y", "y", TOKEN, "y")                    # upload, gated, Atlas, token, start
-    assert project.finished()[:3] == pipeline("--llm")
-
-
 def test_no_upload_and_gated_data_needs_only_a_read_token(project):
-    project.terminal("n", "y", "n", READ_TOKEN, "y")
+    project.terminal("n", "y", READ_TOKEN, "y")
     assert project.finished() == pipeline()              # and nothing is uploaded
 
 
 def test_upload_without_gated_data(project):
-    project.terminal("y", "n", "n", TOKEN, "y")
+    project.terminal("y", "n", TOKEN, "y")
     assert project.finished()[:3] == pipeline(tokens=("", "yes", "yes"))
 
 
 def test_without_a_token_nothing_is_uploaded(project):
-    out = project.terminal("y", "y", "n", "", "y")
+    out = project.terminal("y", "y", "", "y")
     assert "Upload:          No" in out and "Gated datasets:  No" in out
     assert project.finished() == pipeline(tokens=("", "", ""))
 
 
 def test_wrong_answers_are_asked_again(project):
-    out = project.terminal("maybe", "y", "n", "n", "hf_wrong", READ_TOKEN, TOKEN, "n")
+    out = project.terminal("maybe", "y", "n", "hf_wrong", READ_TOKEN, TOKEN, "n")
     assert "Please answer y or n" in out
     assert "Token refused" in out and "must be Write" in out
     assert "nothing was started" in out and not project.started
 
 
 def test_given_options_are_not_asked(project):
-    project.terminal("y", HF_UPLOAD="0", GATED="0", LLM="0")       # start
+    project.terminal("y", HF_UPLOAD="0", GATED="0")       # start
     assert project.finished() == pipeline(tokens=("", "", ""))
 
 
 def test_summary_says_what_happens_to_the_model_that_is_here(project):
-    options = dict(HF_UPLOAD="0", GATED="0", LLM="0", DMT_DATA="local")
+    options = dict(HF_UPLOAD="0", GATED="0", DMT_DATA="local")
     project.model()
     assert "moved to outputs-<date>/ first" in project.terminal("n", **options)
     (project.root / "outputs" / "hub_version").write_text("elghrib/darija-translator v1\n")
@@ -183,8 +178,8 @@ def test_without_a_terminal_nothing_is_asked(project, tmp_path):
 
 
 def test_variables_without_a_terminal(project):
-    r = project.script("train.sh", LLM="1", GATED="0", DMT_DATA="hub", HF_TOKEN=TOKEN)
-    assert project.finished() == [*pipeline("--llm", "hub", ("", "yes", "yes")), "scripts/model_versions.py push | data=hub token=yes"]
+    r = project.script("train.sh", GATED="0", DMT_DATA="hub", HF_TOKEN=TOKEN)
+    assert project.finished() == [*pipeline("", "hub", ("", "yes", "yes")), "scripts/model_versions.py push | data=hub token=yes"]
     assert TOKEN not in r.stdout + r.stderr + (project.root / "run.log").read_text()
 
 

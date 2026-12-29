@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Install, prepare data, fine-tune, evaluate, then upload the model to Hugging Face. Normally started by train.sh.
 # A trained model that was never uploaded is moved to outputs-<date>/ before the new one takes its place.
-#   LLM=1                              also evaluate Atlas-Chat-9B
 #   HF_TOKEN=...  HF_REPO=user/name  HF_UPLOAD=0   upload of the trained model (scripts/model_versions.py)
 #   STEPS="prepare evaluate"           run only these pipeline steps: no upload. "evaluate" alone scores the model again
 #   GATED=0                            prepare the data without the token, so without the gated datasets
@@ -34,7 +33,6 @@ keep_model() {                   # an uploaded model is not worth keeping: it is
 steps="${STEPS:-prepare train evaluate}"
 
 EXTRA="${PIPELINE_ARGS:-}"
-[ "${LLM:-0}" = "1" ] && EXTRA="$EXTRA --llm"
 for step in $steps; do
   echo "== $step"
   if [ "$step" = "train" ]; then keep_model; rm -f "$MARK" outputs/results.md outputs/hub_version; fi

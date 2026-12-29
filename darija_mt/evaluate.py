@@ -11,6 +11,8 @@ import sacrebleu
 
 from .text import normalize
 
+SYSTEMS = ("A_tfidf_memory", "B_seq2seq_gru", "C_nllb_zeroshot", "D_nllb_finetuned")
+
 
 def score(hyps: list[str], refs: list[str], tgt: str) -> dict:
     if tgt == "msa":                                       # fold alef/ya/ta-marbuta variants before scoring MSA
@@ -61,7 +63,7 @@ def save_results(rows: list[dict], out: Path):
     old = out / "results.csv"
     if old.exists():                                       # keep results of systems not re-run this time
         prev = pd.read_csv(old)
-        prev = prev[~prev.system.isin(df.system.unique())]
+        prev = prev[prev.system.isin(SYSTEMS) & ~prev.system.isin(df.system.unique())]
         df = pd.concat([prev, df], ignore_index=True)
     df.to_csv(old, index=False)
     pivot = df.pivot_table(index="system", columns=["test", "input", "target"], values="chrF++")
