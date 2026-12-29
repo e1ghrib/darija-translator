@@ -6,7 +6,6 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from darija_mt.combine import CombinedSystem, consensus            # noqa: E402
 from darija_mt.data import _frame, _parallel, clean, remove_leakage           # noqa: E402
 from darija_mt.evaluate import score                               # noqa: E402
 from darija_mt.glossary import Glossary, load_glossary, save_glossary  # noqa: E402
@@ -95,19 +94,9 @@ def test_presentation_forms_are_kept():
     assert out.darija_ar.tolist() == ["تبارك الله عليك"]
 
 
-def test_consensus_rejects_the_outlier():
-    c = ["bananas are blue", "I want to go to the market", "I want to go to market"]
-    assert consensus(c) in (1, 2)
-    assert consensus(["", "only one"]) == 1
-
-
-def test_combined_uses_memory_only_above_threshold():
-    class Memory:
-        def search(self, sents, tgt):
-            return [("from memory", 0.99), ("too far", 0.4)]
-    systems = [("D", lambda s, t: [["good answer", "good answers"]] * len(s), 3.0),
-               ("C", lambda s, t: ["a good answer"] * len(s), 1.0)]
-    comb = CombinedSystem(systems, memory=Memory())
-    out = comb.translate(["a", "b"], "en")
-    assert out[0] == "from memory" and "good answer" in out[1]
-    assert comb.origin[0] == "memory"
+def test_old_results_of_removed_systems_are_dropped(tmp_path):
+    from darija_mt.evaluate import save_results
+    row = {"test": "doda10k", "input": "arabic", "target": "en", "n": 993, "chrF++": 58.0, "BLEU": 41.0}
+    pd.DataFrame([{"system": s, **row} for s in ("C_nllb_zeroshot", "D_nllb_finetuned", "F_combined")]).to_csv(tmp_path / "results.csv")
+    df = save_results([{"system": "D_nllb_finetuned", **row}], tmp_path)
+    assert sorted(df.system) == ["C_nllb_zeroshot", "D_nllb_finetuned"]

@@ -1,4 +1,4 @@
-"""The translator used by the Colab demo: fine-tuned NLLB (or Atlas-Chat) + transliteration + glossary."""
+"""The translator used by the Colab demo: fine-tuned NLLB + transliteration + glossary."""
 from __future__ import annotations
 
 import os
@@ -29,24 +29,18 @@ def split_sentences(text: str) -> list[str]:
 
 
 class DarijaTranslator:
-    def __init__(self, model: str | None = None, engine: str | None = None, beams: int | None = None):
-        self.engine = engine or os.environ.get("DARIJA_MT_ENGINE", "nllb")
-        self.model_name = model or (os.environ.get("DARIJA_MT_LLM", "MBZUAI-Paris/Atlas-Chat-9B")
-                                    if self.engine == "llm" else find_model_dir())
+    def __init__(self, model: str | None = None, beams: int | None = None):
+        from .nllb import NLLBTranslator
+        self.model_name = model or find_model_dir()
         nllb_dir = find_model_dir()
         sides = [Path(nllb_dir), HERE / "outputs", Path.cwd() / "outputs"]
         side = next((p for p in sides if (p / "glossary.json").exists()), sides[0])
         self.translit = Transliterator.load(side / "transliteration.json")
         self.glossary = load_glossary(side / "glossary.json")
         fine_tuned = not self.model_name.startswith("facebook/")
-        if self.engine == "llm":
-            from .llm import LLMTranslator
-            self.mt = LLMTranslator(self.model_name, glossary=self.glossary)
-        else:
-            from .nllb import NLLBTranslator
-            self.mt = NLLBTranslator(self.model_name, beams=beams or int(os.environ.get("DARIJA_MT_BEAMS", 5)),
-                                     transliterate=None if fine_tuned else self._to_arabic)
-        self.label = f"{self.engine}: {self.model_name}"
+        self.mt = NLLBTranslator(self.model_name, beams=beams or int(os.environ.get("DARIJA_MT_BEAMS", 5)),
+                                 transliterate=None if fine_tuned else self._to_arabic)
+        self.label = f"nllb: {self.model_name}"
 
     def _to_arabic(self, s: str) -> str:
         return s if script_of(s) == "arabic" else self.translit(s)

@@ -43,14 +43,14 @@ Have a Hugging Face token of type **Write** ready ([how to get one](#hugging-fac
 bash train.sh
 ```
 
-It asks a few questions: the upload, the gated datasets, Atlas-Chat-9B and the token. Press Enter to accept the answer in
+It asks a few questions: the upload, the gated datasets and the token. Press Enter to accept the answer in
 brackets. It then shows a summary, and nothing starts before you confirm.
 
 There is one training configuration, the one of the model on Hugging Face: NLLB-200 1.3B, up to 800K examples before the MSA
 upsampling, 2 epochs. It needs a GPU with 24 GB of memory and at least 80 GB of disk, and takes about 3 to 5 hours on an
 A100 / RTX 4090 class GPU (estimate).
 
-The training installs the packages, fine-tunes NLLB-200 1.3B, evaluates every system, and uploads the model to
+The training installs the packages, fine-tunes NLLB-200 1.3B, evaluates systems A to D, and uploads the model to
 [elghrib/darija-translator](https://huggingface.co/elghrib/darija-translator) as `v1`. The next training is uploaded as `v2`, and so on.
 
 - **It uses the code of the folder as it is** and never updates it: that is what `git pull` in step 1 is for. Do not pull while a
@@ -69,13 +69,12 @@ The training installs the packages, fine-tunes NLLB-200 1.3B, evaluates every sy
 
 ### Training options
 
-Each question can also be answered before the command, and is then skipped: `LLM=1 bash train.sh`. Without a terminal
+Each question can also be answered before the command, and is then skipped: `HF_UPLOAD=0 bash train.sh`. Without a terminal
 nothing is asked, and the default answers are used for what is not given.
 
 | Option | What changes |
 |---|---|
 | `HF_UPLOAD=0` | does not upload the model |
-| `LLM=1` | also evaluates Atlas-Chat-9B (Darija LLM) as system E: +20 GB of GPU memory, about +20 min |
 | `GATED=0` | keeps the token for the upload only: the gated datasets are not used |
 | `DMT_DATA=hub` | downloads the original corpora instead of reading `data/corpora/` |
 | `HF_REPO=user/name` | upload to another repository than `elghrib/darija-translator` |
@@ -118,9 +117,9 @@ each run gives a new link.
 ## 4. Evaluate on Google Colab
 
 [DarijaMT_Evaluation_Colab.ipynb](https://colab.research.google.com/github/e1ghrib/darija-translator/blob/main/notebooks/DarijaMT_Evaluation_Colab.ipynb)
-runs the whole evaluation on the free T4 GPU, with the same token and the same steps as above. It downloads the model,
+runs the evaluation on the free T4 GPU, with the same token and the same steps as above. It downloads the model,
 prepares the test sentences, scores the systems chosen in step 5, then shows the tables, the chart and some translations.
-B and E are off by default: B is trained from scratch each time, and only the 2B version of Atlas-Chat fits on a T4.
+It scores the systems A to D. B is off by default, because it is trained from scratch each time.
 
 ## Model versions on Hugging Face
 
@@ -174,9 +173,6 @@ MSA examples are upsampled to 30% of training, because MSA references are much r
 | B | Seq2Seq: BiGRU encoder + additive attention + GRU decoder, from scratch | Ch. 7 |
 | C | NLLB-200 zero-shot (`ary_Arab` → `eng_Latn` / `arb_Arab`) | Ch. 0, 7 |
 | D | NLLB-200 fine-tuned on the combined corpus (one model, both directions, both scripts) | Ch. 0 |
-| D+ | D + glossary repair of untranslated words: the model the app uses | Ch. 3, 5 |
-| F | Combination: translation memory when a near-identical sentence exists (cosine ≥ 0.95), otherwise a chrF++ vote (MBR-style) between 5 candidates of D and C, then glossary repair (`darija_mt/combine.py`) | Ch. 4, 7 |
-| E | Atlas-Chat-9B prompted with examples and glossary hints (optional `LLM=1`) | Ch. 0, 7 |
 
 Metrics: chrF++ (main) and BLEU with sacreBLEU, per test set, input script (arabic / latin) and target (en / msa);
 MSA is normalized (alef / ya / ta marbuta) before scoring. Outputs: `outputs/results.csv`, `outputs/results.md`,
@@ -192,13 +188,10 @@ NLLB-200 1.3B, whole DODa-10K test split (993 sentences), chrF++ / BLEU:
 | B, Seq2Seq GRU | 23.6 / 7.6 | 22.9 / 7.4 | 21.3 / 4.8 | 21.5 / 4.6 |
 | C, NLLB zero-shot | 41.5 / 22.6 | 44.4 / 24.4 | 36.5 / 11.3 | 38.3 / 12.0 |
 | **D, NLLB fine-tuned** | **58.4 / 41.1** | **58.2 / 41.0** | **54.9 / 31.9** | **54.1 / 31.2** |
-| D+, D + glossary repair | same as D | same as D | same as D | same as D |
-| F, combination | 58.2 / 37.9 | 57.8 / 38.1 | 54.1 / 29.4 | 54.1 / 29.0 |
 
 - Fine-tuning adds 14 to 18 chrF++ points to NLLB, and Latin script is translated almost as well as Arabic script.
-- D+ equals D: the repair only acts on words left in the wrong alphabet, which the fine-tuned model does not seem to
-  produce on this test. It stays in the app as a safety net.
-- F does not beat D and is 3 to 4 times slower, so the app uses D+.
+- The demo uses D. It also replaces a word left in the wrong alphabet with its glossary translation, which changed nothing
+  on this test.
 - Limit: in the corpora stored here, 101 of the 993 test sentences, mostly short ones ("See you later"), have the same
   Darija or English sentence in the training data once punctuation is ignored. The filter now ignores punctuation for
   the Darija side (28 sentences), from the next training on.
@@ -229,15 +222,13 @@ These are on different test sets and directions, so treat them as orders of magn
 | `darija_mt/glossary.py` | cultural glossary + DODa lexicon: training pairs, word notes, repair |
 | `darija_mt/nllb.py` | NLLB fine-tuning and translation |
 | `darija_mt/baselines.py` | systems A and B |
-| `darija_mt/llm.py` | system E (Atlas-Chat) |
-| `darija_mt/combine.py` | system F (memory + vote + glossary) |
 | `darija_mt/evaluate.py` | chrF++ / BLEU, result tables and plot |
 | `darija_mt/translator.py` | the translator used by the demo |
 | `scripts/model_versions.py` | uploads / downloads the versions of the model |
 | `scripts/show_results.py` | shows the scores of `outputs/results.csv` in the terminal |
 | `scripts/export_corpora.py` | rebuilds `data/corpora/` from the original sources |
 | `notebooks/DarijaMT_Deploy_Colab.ipynb` | the demo: deploys it on Google Colab with a model saved on Hugging Face |
-| `notebooks/DarijaMT_Evaluation_Colab.ipynb` | runs the whole evaluation on Google Colab with a model saved on Hugging Face |
+| `notebooks/DarijaMT_Evaluation_Colab.ipynb` | evaluates systems A to D on Google Colab with a model saved on Hugging Face |
 | `notebooks/DarijaMT.ipynb` | the pipeline step by step, with tables and error analysis, for the presentation |
 | `tests/` | unit tests: `python -m pytest -q` |
 

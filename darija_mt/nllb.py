@@ -163,25 +163,20 @@ class NLLBTranslator:
         self.name = model_name
 
     @torch.inference_mode()
-    def translate(self, sents: list[str], tgt: str, bs: int = 32, max_new_tokens: int = 128,
-                  nbest: int = 1) -> list:
-        """One translation per sentence, or a list of `nbest` candidates per sentence when nbest > 1."""
+    def translate(self, sents: list[str], tgt: str, bs: int = 32, max_new_tokens: int = 128) -> list[str]:
         if self.transliterate is not None:
             sents = [self.transliterate(s) for s in sents]
         self.tok.src_lang = SRC_CODE
         bos = self.tok.convert_tokens_to_ids(TGT_CODE[tgt])
         order = sorted(range(len(sents)), key=lambda i: len(sents[i]))
-        out: list = [""] * len(sents)
-        nbest = min(nbest, self.beams)
+        out = [""] * len(sents)
         for i in range(0, len(order), bs):
             idx = order[i:i + bs]
             enc = self.tok([sents[j] for j in idx], return_tensors="pt", padding=True, truncation=True,
                            max_length=256).to(self.dev)
             gen = self.model.generate(**enc, forced_bos_token_id=bos, num_beams=self.beams,
-                                      num_return_sequences=nbest,
                                       max_new_tokens=max_new_tokens, no_repeat_ngram_size=4,
                                       repetition_penalty=1.1)
-            texts = [t.strip() for t in self.tok.batch_decode(gen, skip_special_tokens=True)]
-            for k, j in enumerate(idx):
-                out[j] = texts[k] if nbest == 1 else texts[k * nbest:(k + 1) * nbest]
+            for j, text in zip(idx, self.tok.batch_decode(gen, skip_special_tokens=True)):
+                out[j] = text.strip()
         return out

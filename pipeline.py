@@ -2,7 +2,6 @@
 """Darija into English/Modern Standard Arabic machine translation: the whole pipeline in one command.
 
     python pipeline.py all                  # prepare data, fine-tune NLLB, evaluate every system
-    python pipeline.py all --llm            # also evaluate Atlas-Chat-9B (Darija LLM) as system E
 
 Steps can be run one by one: prepare | train | evaluate. Everything is written to outputs/.
 """
@@ -82,7 +81,7 @@ def step_evaluate(args, cfg, out: Path):
     from darija_mt.evaluate import evaluate_system, save_results
     from darija_mt.nllb import NLLBTranslator, device
 
-    corpus, glossary, translit = _load(out)
+    corpus, _, translit = _load(out)
     tests, pred_dir, rows, n = corpus.tests, out / "predictions", [], cfg["eval_n"]
     systems = set(args.systems.split(",")) if args.systems else None
 
@@ -111,34 +110,13 @@ def step_evaluate(args, cfg, out: Path):
         del zs
         torch.cuda.empty_cache()
     ft_dir = out / "nllb_finetuned"
-    if ft_dir.exists():
+    if want("D_nllb_finetuned") and ft_dir.exists():
         ft = NLLBTranslator(str(ft_dir), beams=5)
-        if want("D_nllb_finetuned"):
-            rows += evaluate_system("D_nllb_finetuned", ft.translate, tests, pred_dir, n)
-        if want("D+_nllb_ft_glossary"):
-            def ft_gloss(sents, tgt):
-                return [glossary.repair(h, tgt, translit=translit)[0] for h in ft.translate(sents, tgt)]
-            rows += evaluate_system("D+_nllb_ft_glossary", ft_gloss, tests, pred_dir, n)
+        rows += evaluate_system("D_nllb_finetuned", ft.translate, tests, pred_dir, n)
         del ft
         torch.cuda.empty_cache()
-    else:
+    elif want("D_nllb_finetuned"):
         print("[evaluate] no fine-tuned model yet: run `python pipeline.py train` first")
-    if args.llm and want("E_atlas_chat"):
-        try:
-            from darija_mt.llm import LLMTranslator
-            llm = LLMTranslator(args.llm_model, glossary=glossary)
-            rows += evaluate_system("E_atlas_chat", llm.translate, tests, pred_dir, n or 500)
-            del llm
-        except Exception as e:                                     # noqa: BLE001
-            print("[evaluate] LLM skipped:", type(e).__name__, e)
-    if want("F_combined") and ft_dir.exists():
-        from darija_mt.baselines import TranslationMemory
-        from darija_mt.combine import CombinedSystem
-        ft = NLLBTranslator(str(ft_dir), beams=5)
-        zs = NLLBTranslator(cfg["base"], beams=4, transliterate=to_arabic)
-        parts = [("D", lambda s, t: ft.translate(s, t, nbest=5), 3.0), ("C", zs.translate, 1.0)]
-        comb = CombinedSystem(parts, memory=TranslationMemory(corpus.train), glossary=glossary, translit=translit)
-        rows += evaluate_system("F_combined", comb.translate, tests, pred_dir, n)
     if rows:
         save_results(rows, out)
 
@@ -147,9 +125,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=["prepare", "train", "evaluate", "all"])
     ap.add_argument("--no-seq2seq", action="store_true", help="skip baseline B")
-    ap.add_argument("--llm", action="store_true", help="also evaluate a Darija LLM (system E)")
-    ap.add_argument("--llm-model", default="MBZUAI-Paris/Atlas-Chat-9B")
-    ap.add_argument("--systems", help="comma list of systems to evaluate, e.g. D_nllb_finetuned,D+_nllb_ft_glossary")
+    ap.add_argument("--systems", help="comma list of systems to evaluate, e.g. C_nllb_zeroshot,D_nllb_finetuned")
     ap.add_argument("--out", default=str(ROOT / "outputs"))
     args = ap.parse_args()
     out = Path(args.out)
