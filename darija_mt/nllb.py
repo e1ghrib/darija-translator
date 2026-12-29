@@ -14,14 +14,14 @@ import torch
 
 SRC_CODE = "ary_Arab"
 TGT_CODE = {"en": "eng_Latn", "msa": "arb_Arab"}
-GOLD_SOURCES = {"doda10k", "doda_human", "madar_rab", "madar_fes", "glossary"}
+GOLD_SOURCES = {"doda10k", "doda_human", "glossary"}
 
 
 def device() -> str:
     return os.environ.get("DARIJA_MT_DEVICE") or ("cuda" if torch.cuda.is_available() else "cpu")
 
 
-def build_examples(train: pd.DataFrame, glossary_rows: list[dict], profile: dict, seed: int = 42) -> pd.DataFrame:
+def build_examples(train: pd.DataFrame, glossary_rows: list[dict], cfg: dict, seed: int = 42) -> pd.DataFrame:
     """One row per (source sentence, target sentence, target language)."""
     rows = []
     for r in train.itertuples(index=False):
@@ -36,19 +36,16 @@ def build_examples(train: pd.DataFrame, glossary_rows: list[dict], profile: dict
 
     gold = ex[ex.source.isin(GOLD_SOURCES)]
     rest = ex[~ex.source.isin(GOLD_SOURCES)]
-    cap = profile["max_examples"]
-    if len(gold) * profile["gold_upsample"] + len(gl) > cap:          # small budgets (quick runs): sample gold too
-        gold = gold.sample(min(len(gold), cap // (2 * profile["gold_upsample"])), random_state=rng)
-        gl = gl.sample(min(len(gl), cap // 4), random_state=rng)
-    budget = max(0, cap - len(gold) * profile["gold_upsample"] - len(gl))
+    cap = cfg["max_examples"]
+    budget = max(0, cap - len(gold) * cfg["gold_upsample"] - len(gl))
     if len(rest) > budget:
         rest = rest.sample(budget, random_state=rng)
-    parts = [gold] * profile["gold_upsample"] + [rest, gl]
+    parts = [gold] * cfg["gold_upsample"] + [rest, gl]
     ex = pd.concat(parts, ignore_index=True)
 
     msa = ex[ex.lang == "msa"]
     share = len(msa) / max(1, len(ex))
-    want = profile["msa_min_share"]
+    want = cfg["msa_min_share"]
     if 0 < share < want:                                   # MSA data is scarcer: upsample it
         k = int(math.ceil(want * (len(ex) - len(msa)) / (1 - want) / len(msa))) - 1
         ex = pd.concat([ex] + [msa] * max(0, k), ignore_index=True)
@@ -108,30 +105,27 @@ def _make_collator():
     return Collator
 
 
-def finetune(base: str, examples: pd.DataFrame, valid: pd.DataFrame, out_dir: Path, profile: dict) -> Path:
+def finetune(base: str, examples: pd.DataFrame, valid: pd.DataFrame, out_dir: Path, cfg: dict) -> Path:
     from transformers import (DataCollatorForSeq2Seq, Seq2SeqTrainer, Seq2SeqTrainingArguments,
                               EarlyStoppingCallback)
     _Collator = _make_collator()
     model, tok = load(base)
-    if profile.get("grad_ckpt"):
-        model.gradient_checkpointing_enable()
-        model.config.use_cache = False
-    train_ds = _tokenize(tok, examples, profile["max_len"])
+    train_ds = _tokenize(tok, examples, cfg["max_len"])
     vrows = [(s, t, l) for r in valid.itertuples(index=False) for s in {r.darija_ar, r.darija_latn} - {""}
              for t, l in ((r.en, "en"), (r.msa, "msa")) if t]
     val_df = pd.DataFrame(vrows, columns=["src", "tgt", "lang"]).sample(frac=1, random_state=0).head(2000)
-    val_ds = _tokenize(tok, val_df, profile["max_len"])
+    val_ds = _tokenize(tok, val_df, cfg["max_len"])
 
-    bs, ga = profile["batch_size"], profile["grad_accum"]
-    steps = math.ceil(len(train_ds) / (bs * ga)) * profile["epochs"]
+    bs, ga = cfg["batch_size"], cfg["grad_accum"]
+    steps = math.ceil(len(train_ds) / (bs * ga)) * cfg["epochs"]
     eval_every = max(200, steps // 10)
     bf16 = torch.cuda.is_available() and torch.cuda.is_bf16_supported()
     args = dict(
         output_dir=str(out_dir / "checkpoints"), per_device_train_batch_size=bs, per_device_eval_batch_size=bs * 2,
-        gradient_accumulation_steps=ga, learning_rate=profile["lr"], num_train_epochs=profile["epochs"],
+        gradient_accumulation_steps=ga, learning_rate=cfg["lr"], num_train_epochs=cfg["epochs"],
         warmup_steps=min(1000, max(50, steps // 20)), lr_scheduler_type="inverse_sqrt" if steps > 2000 else "linear",
         weight_decay=0.0, label_smoothing_factor=0.1, max_grad_norm=1.0,
-        optim=profile.get("optim", "adamw_torch"), bf16=bf16, fp16=False,
+        optim=cfg["optim"], bf16=bf16, fp16=False,
         logging_steps=50, save_strategy="steps", save_steps=eval_every, eval_steps=eval_every,
         save_total_limit=2, load_best_model_at_end=True, metric_for_best_model="eval_loss", greater_is_better=False,
         predict_with_generate=False, report_to="none", dataloader_num_workers=2, group_by_length=True,

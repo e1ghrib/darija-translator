@@ -49,9 +49,7 @@ def tidy(folder: Path):
             if f.is_file() and f.name not in ("README.md", ".gitattributes"):
                 f.rename(model / f.name)
     if not read(folder / "trained_profile"):
-        info = read(model / "training_info.json")
-        size = {"3.3B": "best", "600M": "fast"}
-        (folder / "trained_profile").write_text(next((p for k, p in size.items() if k in info), "standard") + "\n")
+        (folder / "trained_profile").write_text("standard\n")
 
 
 def repo_id(api) -> str:
@@ -71,8 +69,7 @@ pipeline_tag: translation
 ---
 # Moroccan Darija into English/Modern Standard Arabic, {version}
 
-NLLB-200 fine-tuned with https://github.com/e1ghrib/darija-translator (profile `{read(out / 'trained_profile')}`). The model is in
-`nllb_finetuned/`. Deploy it with the [Google Colab notebook](https://colab.research.google.com/github/e1ghrib/darija-translator/blob/main/notebooks/DarijaMT_Deploy_Colab.ipynb):
+NLLB-200 1.3B fine-tuned with https://github.com/e1ghrib/darija-translator. The model is in `nllb_finetuned/`. Deploy it with the [Google Colab notebook](https://colab.research.google.com/github/e1ghrib/darija-translator/blob/main/notebooks/DarijaMT_Deploy_Colab.ipynb):
 write `{version}` in `VERSION` (step 3).
 
 {read(out / 'results.md')}
@@ -84,9 +81,6 @@ def push(api, out: Path = OUT) -> str | None:
         raise SystemExit("[hub] no finished training in outputs/: nothing to upload")
     if read(out / MARK):
         print(f"[hub] this model is already on Hugging Face: {read(out / MARK)}")
-        return None
-    if read(out / "trained_profile") == "quick" and os.environ.get("HF_UPLOAD") != "force":
-        print("[hub] 'quick' test model: not uploaded (HF_UPLOAD=force to upload it anyway)")
         return None
     repo = repo_id(api)
     api.create_repo(repo, private=True, exist_ok=True)

@@ -108,76 +108,67 @@ esac
     def started(self) -> bool:
         return (self.root / "run.log").exists()
 
-    def model(self, profile="standard", hub_version=""):
+    def model(self, hub_version=""):
         out = self.root / "outputs"
         (out / "nllb_finetuned").mkdir(parents=True)
         (out / "nllb_finetuned" / "config.json").write_text("{}")
-        (out / "trained_profile").write_text(profile + "\n")
+        (out / "trained_profile").write_text("standard\n")
         if hub_version:
             (out / "hub_version").write_text(hub_version + "\n")
 
 
 @pytest.fixture
 def project(tmp_path, hub):
-    (tmp_path / "madar").mkdir()
-    (tmp_path / "madar" / "MADAR.corpus.Rabat.tsv").write_text("x")
     (tmp_path / "project").mkdir()
     return Project(tmp_path / "project", hub)
 
 
-def pipeline(args, data="local", tokens=("yes",) * 3):
-    return [f"pipeline.py {s} --profile {args} | data={data} token={t}" for s, t in zip(STEPS, tokens)]
+def pipeline(args="", data="local", tokens=("yes",) * 3):
+    return [f"pipeline.py {s} {args}".strip() + f" | data={data} token={t}" for s, t in zip(STEPS, tokens)]
 
 
 # ------------------------------------------------------------------------------------------------ in a terminal
 def test_enter_everywhere_is_the_standard_training(project):
-    out = project.terminal("", "", "", "", "", TOKEN, "")          # profile, upload, gated, Atlas, datasets, token, start
-    assert project.finished() == [*pipeline("standard"), "scripts/model_versions.py push | data=local token=yes"]
+    out = project.terminal("", "", "", TOKEN, "")                  # upload, gated, Atlas, token, start
+    assert project.finished() == [*pipeline(), "scripts/model_versions.py push | data=local token=yes"]
     assert "== finished" in out                                    # the live log is shown and ends with the run
 
 
-def test_all_options(project, tmp_path):
-    out = project.terminal(4, "y", "y", "y", "y", "y", "n", "y", tmp_path / "madar", TOKEN, "y")
-    args = f"best --no-synthetic --llm --madar-dir {tmp_path / 'madar'}"
-    assert project.finished()[:3] == pipeline(args, "hub")
-    assert "Synthetic data:  No" in out and "Main corpora:    downloaded originals" in out
-
-
-def test_quick_uses_tiny_data_and_asks_less(project):
-    project.terminal(1, "", "", "y")                               # profile, upload, Atlas, start: no token
-    assert project.finished() == pipeline("quick --quick", tokens=("", "", ""))
+def test_all_options(project):
+    project.terminal("y", "y", "y", TOKEN, "y")                    # upload, gated, Atlas, token, start
+    assert project.finished()[:3] == pipeline("--llm")
 
 
 def test_no_upload_and_gated_data_needs_only_a_read_token(project):
-    project.terminal(3, "n", "y", "n", "n", READ_TOKEN, "y")
-    assert project.finished() == pipeline("standard")              # and nothing is uploaded
+    project.terminal("n", "y", "n", READ_TOKEN, "y")
+    assert project.finished() == pipeline()              # and nothing is uploaded
 
 
 def test_upload_without_gated_data(project):
-    project.terminal(2, "y", "n", "n", "n", TOKEN, "y")
-    assert project.finished()[:3] == pipeline("fast", tokens=("", "yes", "yes"))
+    project.terminal("y", "n", "n", TOKEN, "y")
+    assert project.finished()[:3] == pipeline(tokens=("", "yes", "yes"))
 
 
 def test_without_a_token_nothing_is_uploaded(project):
-    out = project.terminal(3, "y", "y", "n", "n", "", "y")
+    out = project.terminal("y", "y", "n", "", "y")
     assert "Upload:          No" in out and "Gated datasets:  No" in out
-    assert project.finished() == pipeline("standard", tokens=("", "", ""))
+    assert project.finished() == pipeline(tokens=("", "", ""))
 
 
 def test_wrong_answers_are_asked_again(project):
-    out = project.terminal("9", "abc", 3, "maybe", "y", "n", "n", "n", "hf_wrong", READ_TOKEN, TOKEN, "n")
-    assert out.count("between 1 and 4") == 2 and "Please answer y or n" in out
+    out = project.terminal("maybe", "y", "n", "n", "hf_wrong", READ_TOKEN, TOKEN, "n")
+    assert "Please answer y or n" in out
     assert "Token refused" in out and "must be Write" in out
     assert "nothing was started" in out and not project.started
 
 
 def test_given_options_are_not_asked(project):
-    project.terminal("n", "y", PROFILE="fast", HF_UPLOAD="0", GATED="0", LLM="0")       # datasets, start
-    assert project.finished() == pipeline("fast", tokens=("", "", ""))
+    project.terminal("y", HF_UPLOAD="0", GATED="0", LLM="0")       # start
+    assert project.finished() == pipeline(tokens=("", "", ""))
 
 
 def test_summary_says_what_happens_to_the_model_that_is_here(project):
-    options = dict(PROFILE="fast", HF_UPLOAD="0", GATED="0", LLM="0", DMT_DATA="local")
+    options = dict(HF_UPLOAD="0", GATED="0", LLM="0", DMT_DATA="local")
     project.model()
     assert "moved to outputs-<date>/ first" in project.terminal("n", **options)
     (project.root / "outputs" / "hub_version").write_text("elghrib/darija-translator v1\n")
@@ -188,24 +179,24 @@ def test_summary_says_what_happens_to_the_model_that_is_here(project):
 # ------------------------------------------------------------------------------------------------ without a terminal
 def test_without_a_terminal_nothing_is_asked(project, tmp_path):
     project.script("train.sh", cwd=tmp_path, STEPS="evaluate")     # from any folder; no token, so no upload
-    assert project.finished() == pipeline("standard", tokens=("", "", ""))
+    assert project.finished() == pipeline(tokens=("", "", ""))
 
 
 def test_variables_without_a_terminal(project):
-    r = project.script("train.sh", PROFILE="best", LLM="1", GATED="0", DMT_DATA="hub", HF_TOKEN=TOKEN)
-    assert project.finished() == [*pipeline("best --llm", "hub", ("", "yes", "yes")), "scripts/model_versions.py push | data=hub token=yes"]
+    r = project.script("train.sh", LLM="1", GATED="0", DMT_DATA="hub", HF_TOKEN=TOKEN)
+    assert project.finished() == [*pipeline("--llm", "hub", ("", "yes", "yes")), "scripts/model_versions.py push | data=hub token=yes"]
     assert TOKEN not in r.stdout + r.stderr + (project.root / "run.log").read_text()
 
 
-@pytest.mark.parametrize("env", [{"PROFILE": "big"}, {"HF_TOKEN": "hf_wrong"}])
+@pytest.mark.parametrize("env", [{"PROFILE": "quick"}, {"HF_TOKEN": "hf_wrong"}])
 def test_bad_variables_start_nothing(project, env):
     r = project.script("train.sh", check=False, **env)
     assert r.returncode != 0 and "ERROR" in r.stderr and not project.started
 
 
-@pytest.mark.parametrize("profile, hub_version, copies", [("standard", "", 1), ("standard", "elghrib/darija-translator v1", 0), ("quick", "", 0)])
-def test_always_trains_and_loses_no_model(project, profile, hub_version, copies):
-    project.model(profile, hub_version)
+@pytest.mark.parametrize("hub_version, copies", [("", 1), ("elghrib/darija-translator v1", 0)])
+def test_always_trains_and_loses_no_model(project, hub_version, copies):
+    project.model(hub_version)
     (project.root / "outputs" / "results.md").write_text("old scores")
     (project.root / "outputs" / "glossary.json").write_text("prepared for the new training")
     project.script("train.sh")

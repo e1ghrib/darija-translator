@@ -8,7 +8,7 @@ from pathlib import Path
 from .glossary import load_glossary
 from .text import Transliterator, normalize, script_of
 
-BASE_MODEL = "facebook/nllb-200-distilled-600M"
+BASE_MODEL = "facebook/nllb-200-1.3B"
 HERE = Path(__file__).resolve().parent.parent
 
 
